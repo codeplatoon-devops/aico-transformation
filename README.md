@@ -1,6 +1,8 @@
 # aico-transformation
 
-**Code Platoon AI Cloud & DevOps Transformation** — Stephen McKitrick’s personal project to give TAs and instructors one place to decide what to build (starting with **CodeBuddy** + a **Kanban ticket tracker** over GitHub Issues/Projects). The repository lives at [codeplatoon-devops/aico-transformation](https://github.com/codeplatoon-devops/aico-transformation). There is **no student data** in scope.
+**Code Platoon AI Cloud & DevOps Transformation** — one staff portal for tools that today live in Slack, Google Docs, Zoom, the AWS study helper, Instructor Tools, and CodeBuddy. Leadership files work as tickets. The team builds those tickets one at a time. GitHub Issues and a GitHub Project are the official record; the portal Kanban is the view. There is **no student data** in scope.
+
+The first time a staff member signs in, the portal explains why the project exists, how it is built, and how features get added. They can save a GitHub username so they show up in the assignee list. Repository collaborators are listed for everyone.
 
 ## MVP
 

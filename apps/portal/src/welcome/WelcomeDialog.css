@@ -1,0 +1,50 @@
+.aico-welcome-body p {
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+
+.aico-welcome-body h3 {
+  margin: 16px 0 4px;
+  font-size: 14px;
+}
+
+.aico-welcome-login {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 8px;
+}
+
+.aico-welcome-login input {
+  font-weight: 400;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--ux-border-strong, #cbd5e1);
+  border-radius: 8px;
+  background: var(--ux-surface, #fff);
+  color: inherit;
+}
+
+.aico-welcome-note {
+  font-size: 12px;
+  color: var(--ux-text-muted, #64748b);
+}
+
+.aico-welcome-error {
+  color: var(--ux-priority-high-text, #b91c1c);
+  font-size: 13px;
+}
+
+.aico-welcome-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.aico-welcome-actions a {
+  font-size: 14px;
+}

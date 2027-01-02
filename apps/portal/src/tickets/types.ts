@@ -27,11 +27,3 @@ export const WIP_LIMITS: Partial<Record<TicketStatus, number>> = {
 };
 
 export const PRIORITIES: TicketPriority[] = ["High", "Medium", "Low"];
-
-export const STAFF: { initials: string; name: string }[] = [
-  { initials: "UA", name: "Unassigned" },
-  { initials: "ME", name: "Morgan Example" },
-  { initials: "RE", name: "Riley Example" },
-  { initials: "QE", name: "Quinn Example" },
-  { initials: "PE", name: "Parker Example" },
-];

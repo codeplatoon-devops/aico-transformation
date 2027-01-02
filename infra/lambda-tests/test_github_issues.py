@@ -52,6 +52,30 @@ class GitHubIssuesTests(unittest.TestCase):
         handler._cache.update({"expires": 0.0, "etag": None, "issues": None, "authenticated": False, "token": None})
         handler._token_cache.update({"expires": 0.0, "token": None})
 
+    def test_assignees_lists_collaborators_and_hides_forbidden(self):
+        people = [{"login": "Bigessfour"}, {"login": "troy"}]
+
+        def fake_github(method, path, token, body=None, etag=None):
+            if path.startswith("/repos/") and "/collaborators" in path:
+                return 200, people, {}
+            raise AssertionError(path)
+
+        with mock.patch.object(handler, "_secret_token", return_value="gh-token"), mock.patch.object(
+            handler, "_github", side_effect=fake_github
+        ):
+            res = handler.handler(event("GET", "/assignees"), None)
+        self.assertEqual(res["statusCode"], 200)
+        self.assertEqual(json.loads(res["body"])["assignees"], [{"login": "Bigessfour"}, {"login": "troy"}])
+
+        def forbidden(method, path, token, body=None, etag=None):
+            raise handler.GitHubError(403, "Resource not accessible by integration")
+
+        with mock.patch.object(handler, "_secret_token", return_value="gh-token"), mock.patch.object(
+            handler, "_github", side_effect=forbidden
+        ):
+            hidden = handler.handler(event("GET", "/assignees"), None)
+        self.assertEqual(json.loads(hidden["body"])["assignees"], [])
+
     def test_mapping_uses_status_and_type_labels(self):
         mapped = handler.map_issue(ISSUE)
         self.assertEqual(mapped["status"], "Review")

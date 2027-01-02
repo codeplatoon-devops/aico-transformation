@@ -2,6 +2,7 @@
 
 Routes (Cognito JWT at API Gateway):
   GET   /issues
+  GET   /assignees
   POST  /issues
   PATCH /issues/{number}
 
@@ -286,6 +287,32 @@ def _next_link(link_header: str | None) -> str | None:
                 if url.startswith(GITHUB_API):
                     return url[len(GITHUB_API) :]
     return None
+
+
+def list_collaborators(token: str | None) -> list[dict[str, str]]:
+    """Repository collaborators who can be assigned. Empty when the token cannot list them."""
+    if not token:
+        return []
+    try:
+        status, payload, _headers = _github(
+            "GET",
+            f"/repos/{REPO}/collaborators?per_page=100&affiliation=all",
+            token,
+        )
+    except GitHubError as err:
+        if err.status in (401, 403, 404):
+            return []
+        raise
+    if status != 200 or not isinstance(payload, list):
+        return []
+    people: list[dict[str, str]] = []
+    for person in payload:
+        if not isinstance(person, dict):
+            continue
+        login = person.get("login")
+        if isinstance(login, str) and login:
+            people.append({"login": login})
+    return people
 
 
 def list_issues(token: str | None) -> list[dict]:
@@ -791,6 +818,9 @@ def handler(event, context):
 
         path = _path(event).rstrip("/") or "/"
         token = _secret_token()
+
+        if method == "GET" and path == "/assignees":
+            return _json(200, {"assignees": list_collaborators(token)}, origin)
 
         if method == "GET" and path == "/issues":
             now = time.time()

@@ -90,6 +90,14 @@ export class GitHubTicketsDataSource implements TicketsDataSource {
     return (payload.issues || []).map(issueToTicket);
   }
 
+  async listAssignees(): Promise<string[]> {
+    const res = await this.request("/assignees");
+    const payload = (await res.json()) as { assignees?: { login?: string }[] };
+    return (payload.assignees || [])
+      .map((person) => person.login || "")
+      .filter((login) => login.length > 0);
+  }
+
   async createTicket(ticket: Ticket): Promise<Ticket> {
     const res = await this.request("/issues", {
       method: "POST",

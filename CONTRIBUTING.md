@@ -48,6 +48,10 @@ aico-transformation/
 | Structural changes need an ADR | Before new top-level folders, services, or major dependencies. |
 | Automated enforcement | CI checks required files and forbids direct imports between feature folders. |
 
+## UI components
+
+New UI uses Syncfusion EJ2 React components, following the official getting-started, licensing, and theming docs. Register the license once in `apps/portal/src/main.tsx`. Import the documented Tailwind 3 theme CSS for each control. Do not replace a Syncfusion control with a custom one unless an ADR says why. See [ADR 0008](docs/adr/0008-syncfusion-components.md).
+
 ## Pull request rules
 
 - Use the PR template checklist and link issues with `Closes #N`.
