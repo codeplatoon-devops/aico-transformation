@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import TicketCalendarEditor from "./TicketCalendarEditor";
 import { addSchedulerToolbarActions, customLabelsOnly, parseLabelInput } from "./schedulerConfig";
@@ -118,5 +118,71 @@ describe("TicketCalendarEditor", () => {
     expect(document.querySelector('[role="alert"]')?.textContent).toMatch(/read-only/i);
     const submitBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Create issue")!;
     expect(submitBtn.disabled).toBe(true);
+  });
+});
+
+describe("TicketCalendarEditor submission and focus", () => {
+  it("sends only one create request for repeated submissions and blocks dismissal while saving", async () => {
+    let resolve!: (value: { ok: boolean }) => void;
+    const pending = new Promise<{ ok: boolean }>((r) => { resolve = r; });
+    const create = vi.fn(() => pending);
+    const close = vi.fn();
+    render(
+      <TicketCalendarEditor
+        request={{ mode: "create", dueDate: "2027-01-15" }}
+        assignees={[]}
+        writesEnabled
+        onClose={close}
+        onOpenFullTicket={vi.fn()}
+        onSaveTicket={vi.fn()}
+        onCreateTicket={create}
+        onCloseIssue={vi.fn()}
+      />,
+    );
+    fireEvent.change(document.querySelector<HTMLInputElement>('input[type="text"]')!, { target: { value: "One ticket" } });
+    const form = document.querySelector("form")!;
+    act(() => {
+      fireEvent.submit(form);
+      fireEvent.submit(form);
+    });
+    expect(create).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(window, { key: "Escape" });
+    fireEvent.mouseDown(document.querySelector(".ce-overlay")!);
+    expect(close).not.toHaveBeenCalled();
+    await act(async () => { resolve({ ok: false } as { ok: boolean }); await pending; });
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    fireEvent.submit(document.querySelector("form")!);
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+  });
+
+  it("keeps focus across rerenders, traps Tab, and restores focus when closed", () => {
+    const trigger = document.createElement("button");
+    document.body.appendChild(trigger);
+    trigger.focus();
+    const props = {
+      request: { mode: "edit" as const, ticket: sampleTicket },
+      assignees: [],
+      writesEnabled: true,
+      onClose: () => {},
+      onOpenFullTicket: vi.fn(),
+      onSaveTicket: vi.fn(),
+      onCreateTicket: vi.fn(),
+      onCloseIssue: vi.fn(),
+    };
+    const view = render(<TicketCalendarEditor {...props} />);
+    const date = document.querySelector<HTMLInputElement>('input[type="date"]')!;
+    date.focus();
+    const close = vi.fn();
+    view.rerender(<TicketCalendarEditor {...props} onClose={close} />);
+    expect(document.activeElement).toBe(date);
+    const buttons = document.querySelectorAll<HTMLButtonElement>(".ce-dialog button:not(:disabled)");
+    const last = buttons[buttons.length - 1];
+    last.focus();
+    fireEvent.keyDown(last, { key: "Tab" });
+    expect(document.activeElement).toBe(document.querySelector(".ce-dialog button"));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(close).toHaveBeenCalledTimes(1);
+    view.unmount();
+    expect(document.activeElement).toBe(trigger);
   });
 });
