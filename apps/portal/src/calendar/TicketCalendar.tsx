@@ -610,7 +610,7 @@ export default function TicketCalendar({
 
       <div className="tc-main" ref={wrapRef}>
         <p className="tc-status" role="status" aria-live="polite">{message}</p>
-        <div className="tc-schedule">
+        <div className="tc-schedule" id="aico-ticket-schedule-wrap">
           <ScheduleComponent
             id="aico-ticket-calendar"
             ref={scheduleRef}
@@ -696,7 +696,7 @@ export default function TicketCalendar({
           <ContextMenuComponent
             id="aico-ticket-context-menu"
             ref={menuRef}
-            target="#aico-ticket-calendar .e-content-wrap, #aico-ticket-calendar .e-appointment"
+            target="#aico-ticket-schedule-wrap"
             items={contextMenuItems}
             beforeOpen={onContextMenuBeforeOpen}
             select={onContextMenuSelect}
