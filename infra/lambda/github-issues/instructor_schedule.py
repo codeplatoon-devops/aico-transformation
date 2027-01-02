@@ -371,11 +371,24 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def _write_cells(token: str, row: int, instructor: str, notes: str) -> None:
-    """Write only G:H of one server-determined row on the instructor tab."""
+def _write_cells(token: str, row: int, instructor: str | None, notes: str | None) -> None:
+    """Write only G:H of one server-determined row on the instructor tab.
+
+    None means the field is unchanged. Leave that cell untouched so existing
+    formulas and rich text survive an edit to the other field.
+    """
     if type(row) is not int or row < 1 or row > 1000:
         raise ScheduleError(400, "bad_row", "That schedule row cannot be edited.")
-    target = "'" + TAB_NAME + "'!G" + str(row) + ":H" + str(row)
+    n = str(row)
+    if instructor is not None and notes is not None:
+        cells, values = "G" + n + ":H" + n, [instructor, notes]
+    elif instructor is not None:
+        cells, values = "G" + n + ":G" + n, [instructor]
+    elif notes is not None:
+        cells, values = "H" + n + ":H" + n, [notes]
+    else:
+        raise ScheduleError(400, "bad_request", "No schedule change was provided.")
+    target = "'" + TAB_NAME + "'!" + cells
     query = urllib.parse.urlencode({
         "valueInputOption": "RAW",
         "includeValuesInResponse": "false",
@@ -392,7 +405,7 @@ def _write_cells(token: str, row: int, instructor: str, notes: str) -> None:
     data = json.dumps({
         "range": target,
         "majorDimension": "ROWS",
-        "values": [[instructor, notes]],
+        "values": [values],
     }).encode("utf-8")
     req = urllib.request.Request(
         url,
@@ -493,7 +506,12 @@ def update_session(day_text: str, body: dict, actor: str, params: dict | None = 
             if new == current:
                 return 200, {"saved": False, "date": day.isoformat(), "current": current}
             try:
-                _write_cells(token, row_number, instructor, notes)
+                _write_cells(
+                    token,
+                    row_number,
+                    instructor if instructor != current["instructor"] else None,
+                    notes if notes != current["notes"] else None,
+                )
             finally:
                 _invalidate()
             _audit(actor, day.isoformat(), "saved", old, new, row_number)

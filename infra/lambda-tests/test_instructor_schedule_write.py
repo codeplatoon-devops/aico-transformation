@@ -56,13 +56,16 @@ class WriteTests(unittest.TestCase):
             return base.FakeResponse(json.dumps({"range": sched.TAB_RANGE, "values": self.rows}).encode())
         self.assertEqual(req.get_method(), "PUT")
         body = json.loads(req.data.decode())
-        m = re.fullmatch(r"'Fox-Instructor Schedule'!G(\d+):H(\d+)", body["range"])
+        m = re.fullmatch(r"'Fox-Instructor Schedule'!([GH])(\d+):([GH])(\d+)", body["range"])
         self.assertIsNotNone(m)
-        self.assertEqual(m.group(1), m.group(2))
-        row = self.rows[int(m.group(1)) - 1]
+        self.assertEqual(m.group(2), m.group(4))
+        row = self.rows[int(m.group(2)) - 1]
         while len(row) < 8:
             row.append("")
-        row[6:8] = body["values"][0]
+        a = 6 if m.group(1) == "G" else 7
+        b = 6 if m.group(3) == "G" else 7
+        self.assertLessEqual(a, b)
+        row[a:b + 1] = body["values"][0]
         return base.FakeResponse(json.dumps({"updatedRange": body["range"]}).encode())
 
     def patch(self, day="2027-01-05", body=None, auth=True, query=None):
@@ -112,6 +115,25 @@ class WriteTests(unittest.TestCase):
         self.assertEqual(log["date"], "2027-01-05")
         self.assertEqual(log["old"], {"instructor": "ERRICK", "notes": ""})
         self.assertEqual(log["new"], {"instructor": "KIM", "notes": "=1+1"})
+
+    def test_single_field_edits_leave_other_cell_untouched(self):
+        # Many instructor cells contain formulas; editing notes must not rewrite them.
+        status, _ = self.patch(body={
+            "instructor": "ERRICK", "notes": "New note",
+            "expected": {"instructor": "ERRICK", "notes": ""},
+        })
+        self.assertEqual(status, 200)
+        write = self.writes()[-1]
+        self.assertEqual(json.loads(write.data)["range"], "'Fox-Instructor Schedule'!H6:H6")
+        self.assertEqual(json.loads(write.data)["values"], [["New note"]])
+        status, _ = self.patch(body={
+            "instructor": "KIM", "notes": "New note",
+            "expected": {"instructor": "ERRICK", "notes": "New note"},
+        })
+        self.assertEqual(status, 200)
+        write = self.writes()[-1]
+        self.assertEqual(json.loads(write.data)["range"], "'Fox-Instructor Schedule'!G6:G6")
+        self.assertEqual(json.loads(write.data)["values"], [["KIM"]])
 
     def test_conflict_returns_current_values_without_writing(self):
         self.rows[5] = ["", "", "TRUE", "", "1/5/2027", "Tue", "JULIUS", "Changed"]
