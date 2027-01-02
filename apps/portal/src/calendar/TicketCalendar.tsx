@@ -123,6 +123,7 @@ export default function TicketCalendar({
   const [pickDates, setPickDates] = useState<Record<string, string>>({});
   const [editor, setEditor] = useState<TicketEditorRequest | null>(null);
   const [quickSaving, setQuickSaving] = useState(false);
+  const quickSavingRef = useRef(false);
 
   const events = useMemo(() => ticketsToEvents(tickets), [tickets]);
   const undated = useMemo(() => undatedTickets(tickets), [tickets]);
@@ -186,11 +187,17 @@ export default function TicketCalendar({
       setMessage("Read-only mode: creating issues is disabled.");
       return;
     }
+    if (quickSavingRef.current) {
+      setMessage("A ticket is already being created. Wait for it to finish.");
+      return;
+    }
     const title = quickTitleRef.current?.value.trim() || "";
     if (!title) {
       openCreateForDate(date, groupIndex);
       return;
     }
+    quickSavingRef.current = true;
+    const submittedInput = quickTitleRef.current;
     setQuickSaving(true);
     setMessage("Creating ticket…");
     try {
@@ -207,12 +214,16 @@ export default function TicketCalendar({
         Body: "",
       });
       if (res.ok) {
-        closeQuickInfo();
+        // Do not dismiss a different popup opened while this ticket was saving.
+        if (quickTitleRef.current === submittedInput) closeQuickInfo();
         setMessage("Created ticket due " + dueDate + ".");
       } else {
         setMessage(res.error || "Could not create ticket.");
       }
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Could not create ticket.");
     } finally {
+      quickSavingRef.current = false;
       setQuickSaving(false);
     }
   };

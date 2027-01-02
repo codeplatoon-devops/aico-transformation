@@ -62,6 +62,9 @@ export default function TicketCalendarEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const dialogRef = useRef<HTMLDivElement>(null);
+  const busyRef = useRef(false);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   const assigneeOptions = useMemo(() => {
     const list = new Set<string>(assignees.filter((a) => a && a !== "Unassigned"));
@@ -70,19 +73,65 @@ export default function TicketCalendarEditor({
   }, [assignees, assignee]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !saving) onClose();
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    return () => {
+      if (previous && document.contains(previous)) previous.focus();
     };
-    window.addEventListener("keydown", onKey);
-    const focusable = dialogRef.current?.querySelector<HTMLElement>("[data-autofocus], input, select, button");
+  }, []);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    const focusable = dialog?.querySelector<HTMLElement>("[data-autofocus]") ??
+      dialog?.querySelector<HTMLElement>("input, select, button");
     focusable?.focus();
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, saving, confirmingClose]);
+  }, [confirmingClose]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!busyRef.current) closeRef.current();
+        return;
+      }
+      if (e.key !== "Tab") return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const items = Array.from(dialog.querySelectorAll<HTMLElement>(
+        "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]",
+      ));
+      if (!items.length) {
+        e.preventDefault();
+        dialog.focus();
+        return;
+      }
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = document.activeElement;
+      if (!dialog.contains(active)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+      } else if (e.shiftKey && active === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+
+  useEffect(() => {
+    if (saving) dialogRef.current?.focus();
+  }, [saving]);
 
   const parsedLabels = useMemo(() => parseLabelInput(labelsInput), [labelsInput]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busyRef.current) return;
     if (!writesEnabled) {
       setError("This portal is read-only; GitHub issue writes are disabled.");
       return;
@@ -96,6 +145,7 @@ export default function TicketCalendarEditor({
       setError("Due date must be YYYY-MM-DD.");
       return;
     }
+    busyRef.current = true;
     setSaving(true);
     setError("");
     try {
@@ -130,24 +180,31 @@ export default function TicketCalendarEditor({
         if (res.ok) onClose();
         else setError(res.error || "Could not create GitHub issue.");
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save the ticket.");
     } finally {
+      busyRef.current = false;
       setSaving(false);
     }
   };
 
   const handleConfirmCloseIssue = async () => {
-    if (!ticket) return;
+    if (!ticket || busyRef.current) return;
     if (!writesEnabled) {
       setError("This portal is read-only; closing issues is disabled.");
       return;
     }
+    busyRef.current = true;
     setSaving(true);
     setError("");
     try {
       const res = await onCloseIssue(ticket);
       if (res.ok) onClose();
       else setError(res.error || "Could not close this issue on GitHub.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not close this issue on GitHub.");
     } finally {
+      busyRef.current = false;
       setSaving(false);
     }
   };
@@ -157,11 +214,12 @@ export default function TicketCalendarEditor({
       className="ce-overlay"
       role="presentation"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && !saving) onClose();
+        if (e.target === e.currentTarget && !busyRef.current) onClose();
       }}
     >
       <div
         ref={dialogRef}
+        tabIndex={-1}
         className="ce-dialog tce-dialog"
         role="dialog"
         aria-modal="true"
