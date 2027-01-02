@@ -58,6 +58,15 @@ export class AicoBackendStack extends cdk.Stack {
       autoVerify: { email: true },
       accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
       standardAttributes: { email: { required: true, mutable: true } },
+      userInvitation: {
+        emailSubject: "You're invited to the AICO Transformation portal",
+        emailBody: [
+          "<p>Hi, Steve McKitrick has invited you to the AICO Transformation portal, the ticket board for the codeplatoon-devops/aico-transformation project.</p>",
+          '<p>Sign in at <a href="https://aico-transformation-36y9s9.amplify.app">https://aico-transformation-36y9s9.amplify.app</a></p>',
+          "<p>Username: {username}<br>Temporary password: {####}</p>",
+          "<p>You'll set your own password the first time you sign in. This temporary password expires in 7 days.</p>",
+        ].join(""),
+      },
       passwordPolicy: {
         minLength: 12,
         requireLowercase: true,
@@ -68,9 +77,10 @@ export class AicoBackendStack extends cdk.Stack {
     });
 
     const cfnPool = userPool.node.defaultChild as cognito.CfnUserPool;
-    cfnPool.adminCreateUserConfig = {
-      allowAdminCreateUserOnly: true,
-    };
+    cfnPool.addPropertyOverride(
+      "AdminCreateUserConfig.AllowAdminCreateUserOnly",
+      true,
+    );
 
     const userPoolClient = userPool.addClient("PortalSpaClient", {
       userPoolClientName: "aico-portal-spa",

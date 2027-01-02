@@ -47,6 +47,30 @@ for (const [logicalId, res] of clients) {
   }
 }
 
+const pools = Object.entries(template.Resources ?? {}).filter(
+  ([, r]) => r.Type === "AWS::Cognito::UserPool",
+);
+if (pools.length === 0) {
+  console.error("assert-synth: no AWS::Cognito::UserPool in template");
+  failed = true;
+}
+for (const [logicalId, res] of pools) {
+  const admin = res.Properties?.AdminCreateUserConfig ?? {};
+  const invite = admin.InviteMessageTemplate ?? {};
+  if (admin.AllowAdminCreateUserOnly !== true) {
+    console.error(`${logicalId}: staff user pool must be admin-create only`);
+    failed = true;
+  }
+  if (
+    !invite.EmailSubject ||
+    !invite.EmailMessage?.includes("{username}") ||
+    !invite.EmailMessage?.includes("{####}")
+  ) {
+    console.error(`${logicalId}: staff user pool needs a custom invitation email template`);
+    failed = true;
+  }
+}
+
 if (failed) {
   process.exit(1);
 }
