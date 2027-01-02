@@ -16,6 +16,8 @@ import type { BoardActionProposal } from "@aico/codebuddy";
 import CodeBuddyAssistPanel from "../codebuddy/CodeBuddyAssistPanel";
 import { applyBoardAction } from "../codebuddy/boardActions";
 import TicketNoteEditor from "../codebuddy/TicketNoteEditor";
+import TicketDetail, { type TicketDetailPatch } from "./TicketDetail";
+import type { TicketDetail as TicketDetailData } from "../tickets/dataSource";
 import { useStaffAuth } from "../auth/StaffAuthContext";
 import type { TicketsDataSource } from "../tickets/dataSource";
 import { PRIORITIES, STATUSES, WIP_LIMITS, type Ticket, type TicketStatus, type TicketType } from "../tickets/types";
@@ -84,6 +86,15 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
     }
   });
   const [knownAssignees, setKnownAssignees] = useState<string[]>([]);
+  const [detail, setDetail] = useState<TicketDetailData | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [detailSaving, setDetailSaving] = useState(false);
+  const [detailSaveError, setDetailSaveError] = useState("");
+  const [detailVersion, setDetailVersion] = useState(0);
+  const [discussing, setDiscussing] = useState<Ticket | null>(null);
+  const [askSignal, setAskSignal] = useState(0);
+  const returnFocus = useRef<HTMLElement | null>(null);
 
   const toggleAssist = () => {
     setAssistOpen((open) => {
@@ -108,6 +119,44 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
   useEffect(() => {
     void reloadTickets();
   }, [reloadTickets]);
+
+  const detailTarget = selected ?? discussing;
+  const selectedNumber = detailTarget?.GitHubIssue;
+  useEffect(() => {
+    const selected = detailTarget;
+    if (!selected) {
+      setDetail(null);
+      setDetailError("");
+      return;
+    }
+    const load = dataSource.getTicketDetail?.bind(dataSource);
+    if (!load || !selected.GitHubIssue) {
+      setDetail(null);
+      return;
+    }
+    let cancelled = false;
+    setDetailLoading(true);
+    setDetailError("");
+    load(selected)
+      .then((next) => {
+        if (!cancelled) setDetail(next);
+      })
+      .catch((err) => {
+        if (!cancelled) setDetailError(err instanceof Error ? err.message : "Could not load ticket details from GitHub.");
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dataSource, selectedNumber, detailVersion]);
+
+  // Keep the selected and discussed tickets in sync with reloaded board data.
+  useEffect(() => {
+    setSelected((cur) => (cur ? tickets.find((t) => t.Id === cur.Id) ?? cur : cur));
+    setDiscussing((cur) => (cur ? tickets.find((t) => t.Id === cur.Id) ?? cur : cur));
+  }, [tickets]);
 
   const collaborators = useRef<string[]>([]);
 
@@ -235,6 +284,8 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
 
   const onCardClick = (args: CardClickEventArgs) => {
     args.cancel = true;
+    returnFocus.current = document.activeElement as HTMLElement | null;
+    setDetailSaveError("");
     setSelected(args.data as Ticket);
   };
 
@@ -433,6 +484,71 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
     }
   };
 
+
+  const closeDetail = () => {
+    setSelected(null);
+    const target = returnFocus.current;
+    returnFocus.current = null;
+    if (target && document.contains(target)) {
+      window.setTimeout(() => target.focus(), 0);
+    }
+  };
+
+  const askCodeBuddy = (ticket: Ticket) => {
+    setDiscussing(ticket);
+    setAssistOpen(true);
+    try {
+      window.localStorage.setItem("aico.codebuddy.open", "true");
+    } catch {
+      /* storage unavailable */
+    }
+    setAskSignal((n) => n + 1);
+  };
+
+  const patchSelected = async (patch: TicketDetailPatch): Promise<boolean> => {
+    if (!selected || detailSaving) return false;
+    const before = selected;
+    const optimistic: Ticket = { ...selected, ...patch };
+    if (patch.AssigneeName !== undefined) {
+      const login = patch.AssigneeName === "Unassigned" ? "" : patch.AssigneeName;
+      optimistic.Assignee = login ? loginInitials(login) : "UA";
+      optimistic.AssigneeName = login || "Unassigned";
+    }
+    setDetailSaving(true);
+    setDetailSaveError("");
+    setTickets((prev) => prev.map((t) => (t.Id === before.Id ? optimistic : t)));
+    setSelected(optimistic);
+    try {
+      let saved: Ticket;
+      if (dataSource.patchTicket) {
+        saved = await dataSource.patchTicket(before, patch);
+      } else {
+        saved = await dataSource.updateTicket(optimistic, { includeAssignment: true });
+      }
+      // The PATCH response may omit Project fields it did not touch; keep known values.
+      const merged: Ticket = {
+        ...optimistic,
+        ...saved,
+        Priority: patch.Priority ?? saved.Priority ?? optimistic.Priority,
+        DueDate: patch.DueDate !== undefined ? saved.DueDate || patch.DueDate : saved.DueDate || optimistic.DueDate,
+      };
+      setTickets((prev) => prev.map((t) => (t.Id === before.Id ? merged : t)));
+      setSelected((cur) => (cur && cur.Id === before.Id ? merged : cur));
+      setNotice("Updated " + merged.Id + ".");
+      await reloadTickets();
+      setDetailVersion((v) => v + 1);
+      return true;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not save the ticket.";
+      setDetailSaveError(message);
+      setTickets((prev) => prev.map((t) => (t.Id === before.Id ? before : t)));
+      setSelected((cur) => (cur && cur.Id === before.Id ? before : cur));
+      return false;
+    } finally {
+      setDetailSaving(false);
+    }
+  };
+
   useEffect(() => {
     if (!editorOpen && !selected) return;
     const onKey = (event: KeyboardEvent) => {
@@ -441,7 +557,7 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
       const target = event.target as HTMLElement | null;
       if (target?.closest(".tk-inline-ai-wrap, .e-inline-ai")) return;
       if (editorOpen) setEditorOpen(false);
-      else setSelected(null);
+      else closeDetail();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
@@ -595,45 +711,28 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
         </KanbanComponent>
         </div>
 
-        {selected ? (
-          <aside className="tk-side" role="dialog" aria-modal="true" aria-label={`${selected.Id} details`}>
-            <div className="tk-side-head">
-              <span className="tk-card-id">{selected.Id}</span>
-              <button type="button" aria-label="Close ticket details" onClick={() => setSelected(null)}>
-                ×
-              </button>
-            </div>
-            <h3>{selected.Title}</h3>
-            <dl>
-              <dt>Type</dt>
-              <dd>{selected.Type}</dd>
-              <dt>Status</dt>
-              <dd>{selected.Status}</dd>
-              <dt>Priority</dt>
-              <dd>{selected.Priority}</dd>
-              <dt>Assignee</dt>
-              <dd>{selected.AssigneeName}</dd>
-              <dt>Due</dt>
-              <dd className={selected.DueDate && isOverdue(selected.DueDate) ? "tk-due-overdue" : undefined}>
-                {selected.DueDate ? formatDue(selected.DueDate) : "No due date"}
-              </dd>
-              <dt>GitHub</dt>
-              <dd>
-                {selected.Url ? (
-                  <a href={selected.Url} target="_blank" rel="noreferrer">
-                    Issue #{selected.GitHubIssue}
-                  </a>
-                ) : selected.GitHubIssue ? (
-                  "Issue #" + selected.GitHubIssue
-                ) : (
-                  <a href={GITHUB_ISSUES_URL}>Not linked yet</a>
-                )}
-              </dd>
-            </dl>
-            <button type="button" className="tk-buddy-btn" onClick={() => openEdit(selected)}>
-              Edit ticket
-            </button>
-          </aside>
+        {selected && !editorOpen ? (
+          <TicketDetail
+            ticket={selected}
+            tickets={tickets}
+            detail={detail && detail.number === selected.GitHubIssue ? detail : null}
+            detailLoading={detailLoading}
+            detailError={detailError}
+            assignees={knownAssignees}
+            saving={detailSaving}
+            saveError={detailSaveError}
+            onPatch={patchSelected}
+            onAskCodeBuddy={() => askCodeBuddy(selected)}
+            onEdit={() => openEdit(selected)}
+            onClose={closeDetail}
+            onOpenTicket={(number) => {
+              const next = tickets.find((t) => t.GitHubIssue === number);
+              if (next) {
+                setDetailSaveError("");
+                setSelected(next);
+              }
+            }}
+          />
         ) : null}
 
         {editorOpen ? (
@@ -720,7 +819,11 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
       <div id="aico-codebuddy-panel" className="tk-assist-slot" hidden={!assistOpen}>
         <CodeBuddyAssistPanel
           tickets={tickets}
-          selectedTicket={selected}
+          selectedTicket={discussing ?? selected}
+          discussingTicket={discussing}
+          ticketDetail={discussing && detail && detail.number === discussing.GitHubIssue ? detail : null}
+          askSignal={askSignal}
+          onClearDiscussion={() => setDiscussing(null)}
           getAuthHeaders={getAuthHeaders}
           authEnabled={authEnabled}
           onApplyBoardAction={onApplyBoardAction}

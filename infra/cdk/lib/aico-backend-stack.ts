@@ -203,7 +203,7 @@ export class AicoBackendStack extends cdk.Stack {
     for (const route of [
       { path: "/issues", methods: [HttpMethod.GET, HttpMethod.POST] },
       { path: "/assignees", methods: [HttpMethod.GET] },
-      { path: "/issues/{number}", methods: [HttpMethod.PATCH] },
+      { path: "/issues/{number}", methods: [HttpMethod.GET, HttpMethod.PATCH] },
     ]) {
       httpApi.addRoutes({
         path: route.path,
