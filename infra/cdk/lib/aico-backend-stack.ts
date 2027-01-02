@@ -192,6 +192,7 @@ export class AicoBackendStack extends cdk.Stack {
     const issuesIntegration = new HttpLambdaIntegration("GitHubIssuesIntegration", issuesFn);
     for (const route of [
       { path: "/issues", methods: [HttpMethod.GET, HttpMethod.POST] },
+      { path: "/assignees", methods: [HttpMethod.GET] },
       { path: "/issues/{number}", methods: [HttpMethod.PATCH] },
     ]) {
       httpApi.addRoutes({

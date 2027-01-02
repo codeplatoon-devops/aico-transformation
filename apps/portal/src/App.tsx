@@ -1,10 +1,15 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import TicketKanban from "./components/TicketKanban";
 import { StaffAuthProvider, useStaffAuth } from "./auth/StaffAuthContext";
 import { StaffAuthGate, StaffSessionControls } from "./auth/StaffAuthGate";
 import { createDefaultTicketsDataSource } from "./tickets/dataSource";
 import ThemeToggle from "./components/ThemeToggle";
+import WelcomeDialog from "./welcome/WelcomeDialog";
+import { welcomeDismissed } from "./welcome/staffProfile";
+import { ButtonComponent } from "@syncfusion/ej2-react-buttons";
 import "./App.css";
+
+const DOCS = "https://github.com/codeplatoon-devops/aico-transformation/blob/main";
 
 export default function App() {
   return (
@@ -17,6 +22,7 @@ export default function App() {
 function PortalApp() {
   const { getAuthHeaders } = useStaffAuth();
   const dataSource = useMemo(() => createDefaultTicketsDataSource(getAuthHeaders), [getAuthHeaders]);
+  const [welcomeOpen, setWelcomeOpen] = useState(() => !welcomeDismissed());
 
   return (
     <div className="app-shell">
@@ -28,6 +34,11 @@ function PortalApp() {
             <a href="#board" className="nav-active" aria-current="page">
               Tickets
             </a>
+            <ButtonComponent
+              cssClass="e-flat"
+              content="How this works"
+              onClick={() => setWelcomeOpen(true)}
+            />
           </nav>
           <ThemeToggle />
           <StaffSessionControls />
@@ -37,11 +48,14 @@ function PortalApp() {
         <TicketKanban dataSource={dataSource} />
       </main>
       <footer className="app-footer">
-        Personal transformation project · Tickets from GitHub Issues (#9) · See{" "}
-        <a href="https://github.com/codeplatoon-devops/aico-transformation/blob/main/docs/getting-started-github-project.md">
-          GitHub Project setup
-        </a>
+        Staff board for Code Platoon tools · GitHub Issues are the record ·{" "}
+        <a href={DOCS + "/docs/vision.md"}>Vision</a>
+        {" · "}
+        <a href={DOCS + "/CONTRIBUTING.md"}>How features are added</a>
+        {" · "}
+        <a href={DOCS + "/docs/getting-started-github-project.md"}>GitHub Project setup</a>
       </footer>
+      <WelcomeDialog open={welcomeOpen} onClose={() => setWelcomeOpen(false)} />
       </StaffAuthGate>
     </div>
   );
@@ -53,7 +67,7 @@ function Brand() {
       <span className="brand-mark" aria-hidden="true">✦</span>
       <span className="brand-text">
         <span className="brand-title">AICO Transformation Portal</span>
-        <span className="brand-sub">Ticket board + CodeBuddy</span>
+        <span className="brand-sub">Staff board for Code Platoon tools</span>
       </span>
     </div>
   );

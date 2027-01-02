@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ButtonComponent } from "@syncfusion/ej2-react-buttons";
 import {
   KanbanComponent,
@@ -20,6 +20,7 @@ import { useStaffAuth } from "../auth/StaffAuthContext";
 import type { TicketsDataSource } from "../tickets/dataSource";
 import { PRIORITIES, STATUSES, WIP_LIMITS, type Ticket, type TicketStatus, type TicketType } from "../tickets/types";
 import { formatDue, isOverdue } from "../tickets/dueDate";
+import { assigneeChoices, readGithubLogin } from "../welcome/staffProfile";
 import "./TicketKanban.css";
 
 const PRIORITY_COLOR: Record<Ticket["Priority"], string> = {
@@ -82,6 +83,7 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
       return true;
     }
   });
+  const [knownAssignees, setKnownAssignees] = useState<string[]>([]);
 
   const toggleAssist = () => {
     setAssistOpen((open) => {
@@ -106,6 +108,30 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
   useEffect(() => {
     void reloadTickets();
   }, [reloadTickets]);
+
+  const collaborators = useRef<string[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const apply = () => {
+      if (!cancelled) setKnownAssignees(assigneeChoices(tickets, readGithubLogin(), collaborators.current));
+    };
+    apply();
+    const list = dataSource.listAssignees;
+    if (list) {
+      void list()
+        .then((logins) => {
+          collaborators.current = logins;
+          apply();
+        })
+        .catch(() => apply());
+    }
+    window.addEventListener("aico-staff-updated", apply);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("aico-staff-updated", apply);
+    };
+  }, [dataSource, tickets]);
 
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -454,12 +480,15 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
           <span className="tk-empty-icon" aria-hidden="true">▦</span>
           <h3 id="tk-empty-title">No tickets on the board yet</h3>
           <p>
-            Use <strong>New ticket</strong> above, or ask CodeBuddy to draft one. Open issues from{" "}
-            <a href={GITHUB_ISSUES_URL}>GitHub Issues</a> appear here after staff sign-in.
+            Create the first ticket, or ask CodeBuddy to draft one. Open issues from GitHub appear
+            here after staff sign-in. GitHub stays the official record.
           </p>
-          <a className="tk-empty-link" href={GITHUB_ISSUES_URL}>
-            Open GitHub Issues
-          </a>
+          <div className="tk-empty-actions">
+            <ButtonComponent cssClass="e-primary" content="Create the first ticket" onClick={openCreate} />
+            <a className="tk-empty-link" href={GITHUB_ISSUES_URL}>
+              Open GitHub Issues
+            </a>
+          </div>
         </section>
       ) : null}
 
@@ -641,6 +670,7 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
               <input
                 aria-label="Assignee GitHub username"
                 placeholder="GitHub username"
+                list="aico-assignees"
                 value={draftAssignee}
                 onChange={(e) => setDraftAssignee(e.target.value)}
                 maxLength={39}
@@ -648,6 +678,11 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
                 autoCorrect="off"
                 spellCheck={false}
               />
+              <datalist id="aico-assignees">
+                {knownAssignees.map((login) => (
+                  <option key={login} value={login} />
+                ))}
+              </datalist>
             </label>
             <label>
               Due date

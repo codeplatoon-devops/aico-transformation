@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerLicense } from "@syncfusion/ej2-base";
 import "@syncfusion/ej2-tailwind3-theme/styles/button/index.css";
+import "@syncfusion/ej2-tailwind3-theme/styles/dialog/index.css";
 import "@syncfusion/ej2-tailwind3-theme/styles/icons/tailwind3.css";
 import "@syncfusion/ej2-tailwind3-theme/styles/switch/index.css";
 import "@syncfusion/ej2-tailwind3-theme/styles/kanban/index.css";

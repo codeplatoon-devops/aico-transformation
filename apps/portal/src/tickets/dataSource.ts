@@ -5,6 +5,7 @@ export interface TicketsDataSource {
   listTickets(): Promise<Ticket[]>;
   updateTicket(ticket: Ticket, options?: { includeAssignment?: boolean }): Promise<Ticket>;
   createTicket?(ticket: Ticket): Promise<Ticket>;
+  listAssignees?(): Promise<string[]>;
 }
 
 /** In-memory store used when no API URL is configured. */
