@@ -66,7 +66,10 @@ class WriteTests(unittest.TestCase):
         b = 6 if m.group(3) == "G" else 7
         self.assertLessEqual(a, b)
         row[a:b + 1] = body["values"][0]
-        return base.FakeResponse(json.dumps({"updatedRange": body["range"]}).encode())
+        updated = body["range"]
+        if m.group(1) == m.group(3):
+            updated = updated.split(":")[0]
+        return base.FakeResponse(json.dumps({"updatedRange": updated}).encode())
 
     def patch(self, day="2027-01-05", body=None, auth=True, query=None):
         if body is None:

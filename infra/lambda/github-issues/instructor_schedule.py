@@ -424,7 +424,12 @@ def _write_cells(token: str, row: int, instructor: str | None, notes: str | None
         raise ScheduleError(502, "write_failed", "Google Sheets did not confirm the change. Refresh the calendar to check the current values.")
     except Exception:
         raise ScheduleError(502, "write_failed", "Google Sheets did not confirm the change. Refresh the calendar to check the current values.")
-    if payload.get("updatedRange") != target:
+    # Google returns a single-cell range such as H63:H63 in shortened form (H63).
+    accepted = {target}
+    if (instructor is None) != (notes is None):
+        col = "H" if instructor is None else "G"
+        accepted.add("'" + TAB_NAME + "'!" + col + n)
+    if payload.get("updatedRange") not in accepted:
         raise ScheduleError(502, "unexpected_write", "Google Sheets returned an unexpected result. Refresh the calendar to check the current values.")
 
 
