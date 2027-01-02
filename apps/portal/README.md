@@ -1,6 +1,6 @@
 # Staff portal (`apps/portal`)
 
-Vite + React + TypeScript shell with a Syncfusion Kanban board (empty until GitHub Issues sync in #9).
+Vite + React + TypeScript shell with a Syncfusion Kanban board over GitHub Issues.
 
 ## Environment
 
@@ -16,7 +16,7 @@ npm run build
 
 ## Ticket data
 
-`src/tickets/dataSource.ts` defines `TicketsDataSource`. The portal ships with an empty `InMemoryTicketsDataSource`; [issue #9](https://github.com/codeplatoon-devops/aico-transformation/issues/9) will add `GitHubTicketsDataSource` for Issues/Projects — see [docs/getting-started-github-project.md](../../docs/getting-started-github-project.md).
+`src/tickets/dataSource.ts` defines `TicketsDataSource`. When `VITE_CODEBUDDY_API_URL` is set, the portal uses `GitHubTicketsDataSource` (list, create, update title/body/status, assignee, and Project due date). Local runs without that URL stay on an empty in-memory board. See [docs/getting-started-github-project.md](../../docs/getting-started-github-project.md).
 
 ## CodeBuddy + staff auth
 

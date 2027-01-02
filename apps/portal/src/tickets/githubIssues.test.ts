@@ -13,12 +13,15 @@ describe("GitHub issue mapping", () => {
       priority: "Medium",
       assignee: "Bigessfour",
       assigneeInitials: "BI",
+      dueDate: "2026-04-01",
       url: "https://github.com/codeplatoon-devops/aico-transformation/issues/9",
     });
     expect(ticket.Id).toBe("#9");
     expect(ticket.GitHubIssue).toBe(9);
     expect(ticket.Labels).toContain("type:story");
     expect(ticket.Body).toBe("Load issues");
+    expect(ticket.DueDate).toBe("2026-04-01");
+    expect(ticket.AssigneeName).toBe("Bigessfour");
     expect(ticket.Url).toContain("/issues/9");
   });
 
@@ -118,6 +121,51 @@ describe("GitHub issue writes", () => {
     await expect(
       ds.createTicket({ ...ticket, Title: "New", Body: "" }),
     ).rejects.toThrow(/cannot write issues/);
+    vi.unstubAllGlobals();
+  });
+
+  it("sends assignee and due date only when the editor asks to", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          issue: {
+            number: 9,
+            title: "Connect Kanban",
+            body: "Updated notes",
+            labels: ["type:story"],
+            type: "Story",
+            status: "To Do",
+            priority: "Medium",
+            assignee: "Bigessfour",
+            assigneeInitials: "BI",
+            dueDate: "2026-04-01",
+            url: "https://github.com/codeplatoon-devops/aico-transformation/issues/9",
+          },
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const ds = new GitHubTicketsDataSource("https://api.example.com", async () => ({ Authorization: "Bearer test" }));
+    const saved = await ds.updateTicket(
+      { ...ticket, AssigneeName: "Bigessfour", Assignee: "BI", DueDate: "2026-04-01" },
+      { includeAssignment: true },
+    );
+    expect(saved.DueDate).toBe("2026-04-01");
+    expect(saved.AssigneeName).toBe("Bigessfour");
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://api.example.com/issues/9",
+      expect.objectContaining({
+        method: "PATCH",
+        body: JSON.stringify({
+          status: "To Do",
+          title: "Connect Kanban",
+          body: "Updated notes",
+          assignee: "Bigessfour",
+          dueDate: "2026-04-01",
+        }),
+      }),
+    );
     vi.unstubAllGlobals();
   });
 });

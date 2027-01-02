@@ -18,6 +18,7 @@ import time
 import traceback
 import urllib.error
 import urllib.request
+from datetime import date as date_cls
 from typing import Any
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "codeplatoon-devops/aico-transformation")
@@ -269,6 +270,7 @@ def map_issue(issue: dict) -> dict:
         "assignee": assignee,
         "assignees": assignees,
         "assigneeInitials": _initials(assignee) if assignee else "UA",
+        "dueDate": "",
         "url": issue.get("html_url") or f"https://github.com/{REPO}/issues/{number}",
     }
 
@@ -313,6 +315,68 @@ def list_issues(token: str | None) -> list[dict]:
     _cache["expires"] = time.time() + CACHE_TTL_SECONDS
     return issues
 
+
+_LOGIN = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
+
+
+def _parse_assignee(value: object) -> str:
+    if value is None or value == "":
+        return ""
+    if not isinstance(value, str) or not _LOGIN.fullmatch(value):
+        raise GitHubError(400, "assignee must be a GitHub username or empty.")
+    return value
+
+
+def _parse_due(value: object) -> str:
+    if value is None or value == "":
+        return ""
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise GitHubError(400, "dueDate must be YYYY-MM-DD or empty.")
+    try:
+        date_cls.fromisoformat(value)
+    except ValueError as err:
+        raise GitHubError(400, "dueDate must be YYYY-MM-DD or empty.") from err
+    return value
+
+
+def _index_fields(nodes: list) -> dict:
+    fields: dict[str, dict] = {}
+    for node in nodes or []:
+        if not isinstance(node, dict):
+            continue
+        name = node.get("name")
+        field_id = node.get("id")
+        if not isinstance(name, str) or not isinstance(field_id, str):
+            continue
+        options = node.get("options")
+        if name in ("Status", "Priority") and isinstance(options, list):
+            fields[name] = {
+                "id": field_id,
+                "options": {
+                    opt["name"]: opt["id"]
+                    for opt in options
+                    if isinstance(opt, dict) and opt.get("name") and opt.get("id")
+                },
+            }
+        elif name == "Due" and node.get("dataType") == "DATE":
+            fields[name] = {"id": field_id, "dataType": "DATE"}
+    return fields
+
+
+def _item_values(node: dict) -> dict:
+    row = {"itemId": node.get("id"), "priority": None, "status": None, "due": None}
+    for fv in ((node.get("fieldValues") or {}).get("nodes")) or []:
+        if not isinstance(fv, dict):
+            continue
+        field = (fv.get("field") or {}).get("name")
+        name = fv.get("name")
+        if field == "Priority" and name in ("High", "Medium", "Low"):
+            row["priority"] = name
+        elif field == "Status" and name in STATUS_LABELS:
+            row["status"] = name
+        elif field == "Due" and isinstance(fv.get("date"), str) and fv["date"]:
+            row["due"] = fv["date"][:10]
+    return row
 
 
 PROJECT_OWNER = os.environ.get("GITHUB_PROJECT_OWNER", "codeplatoon-devops")
@@ -362,6 +426,7 @@ def _project_fields(token: str) -> dict | None:
               fields(first: 30) {
                 nodes {
                   ... on ProjectV2SingleSelectField { id name options { id name } }
+                  ... on ProjectV2Field { id name dataType }
                 }
               }
             }
@@ -373,13 +438,7 @@ def _project_fields(token: str) -> dict | None:
     project = ((data.get("organization") or {}).get("projectV2")) or {}
     if not project.get("id"):
         return None
-    fields = {}
-    for node in ((project.get("fields") or {}).get("nodes")) or []:
-        if isinstance(node, dict) and node.get("name") in ("Status", "Priority") and node.get("id"):
-            fields[node["name"]] = {
-                "id": node["id"],
-                "options": {opt["name"]: opt["id"] for opt in (node.get("options") or []) if isinstance(opt, dict) and opt.get("name") and opt.get("id")},
-            }
+    fields = _index_fields(((project.get("fields") or {}).get("nodes")) or [])
     meta = {"id": project["id"], "fields": fields}
     _project_meta["data"] = meta
     _project_meta["expires"] = now + 300
@@ -410,6 +469,10 @@ def _project_items(token: str) -> dict[int, dict]:
                             name
                             field { ... on ProjectV2SingleSelectField { name } }
                           }
+                          ... on ProjectV2ItemFieldDateValue {
+                            date
+                            field { ... on ProjectV2Field { name } }
+                          }
                         }
                       }
                     }
@@ -428,17 +491,7 @@ def _project_items(token: str) -> dict[int, dict]:
             number = content.get("number")
             if not isinstance(number, int):
                 continue
-            row = {"itemId": node.get("id"), "priority": None, "status": None}
-            for fv in ((node.get("fieldValues") or {}).get("nodes")) or []:
-                if not isinstance(fv, dict):
-                    continue
-                field = (fv.get("field") or {}).get("name")
-                name = fv.get("name")
-                if field == "Priority" and name in ("High", "Medium", "Low"):
-                    row["priority"] = name
-                if field == "Status" and name in STATUS_LABELS:
-                    row["status"] = name
-            items[number] = row
+            items[number] = _item_values(node)
         info = page.get("pageInfo") or {}
         if not info.get("hasNextPage"):
             break
@@ -463,6 +516,8 @@ def _apply_project_fields(token: str | None, issues: list[dict]) -> list[dict]:
         # Status labels remain the source of truth for Kanban columns.
         if row.get("status"):
             issue["projectStatus"] = row["status"]
+        if row.get("due"):
+            issue["dueDate"] = row["due"]
     return issues
 
 
@@ -490,7 +545,53 @@ def _set_project_select(token: str, item_id: str, field_name: str, option_name: 
     )
 
 
-def _sync_project_item(token: str, issue: dict, status: str | None, priority: str | None, add_if_missing: bool) -> None:
+def _set_project_date(token: str, item_id: str, date_value: str | None) -> None:
+    meta = _project_fields(token)
+    if not meta:
+        return
+    field = (meta.get("fields") or {}).get("Due") or {}
+    field_id = field.get("id")
+    if not field_id:
+        return
+    if not date_value:
+        _graphql(
+            token,
+            """
+            mutation($project: ID!, $item: ID!, $field: ID!) {
+              clearProjectV2ItemFieldValue(input: {
+                projectId: $project
+                itemId: $item
+                fieldId: $field
+              }) { projectV2Item { id } }
+            }
+            """,
+            {"project": meta["id"], "item": item_id, "field": field_id},
+        )
+        return
+    _graphql(
+        token,
+        """
+        mutation($project: ID!, $item: ID!, $field: ID!, $date: Date!) {
+          updateProjectV2ItemFieldValue(input: {
+            projectId: $project
+            itemId: $item
+            fieldId: $field
+            value: { date: $date }
+          }) { projectV2Item { id } }
+        }
+        """,
+        {"project": meta["id"], "item": item_id, "field": field_id, "date": date_value},
+    )
+
+
+def _sync_project_item(
+    token: str,
+    issue: dict,
+    status: str | None,
+    priority: str | None,
+    add_if_missing: bool,
+    due: str | None = None,
+) -> None:
     try:
         meta = _project_fields(token)
         if not meta:
@@ -521,6 +622,8 @@ def _sync_project_item(token: str, issue: dict, status: str | None, priority: st
             _set_project_select(token, item_id, "Status", status)
         if priority:
             _set_project_select(token, item_id, "Priority", priority)
+        if due is not None:
+            _set_project_date(token, item_id, due or None)
     except Exception as err:
         print("github-issues project sync failed", type(err).__name__)
 
@@ -569,19 +672,21 @@ def create_issue(token: str, body: dict) -> dict:
     status = body.get("status", "Triage")
     if status not in STATUS_LABELS:
         raise GitHubError(400, "status must be Triage, To Do, In Progress, Review, or Done.")
+    assignee = _parse_assignee(body.get("assignee")) if "assignee" in body else ""
+    due = _parse_due(body.get("dueDate")) if "dueDate" in body else None
     labels = [TYPE_LABELS[kind], STATUS_LABELS[status]]
     _ensure_label(token, STATUS_LABELS[status])
-    _, created, _ = _github(
-        "POST",
-        f"/repos/{REPO}/issues",
-        token,
-        {"title": title.strip(), "body": text, "labels": labels},
-    )
+    payload: dict[str, Any] = {"title": title.strip(), "body": text, "labels": labels}
+    if assignee:
+        payload["assignees"] = [assignee]
+    _, created, _ = _github("POST", f"/repos/{REPO}/issues", token, payload)
     if not isinstance(created, dict):
         raise GitHubError(502, "GitHub did not return the created issue.")
-    _sync_project_item(token, created, status, "Medium", True)
+    _sync_project_item(token, created, status, "Medium", True, due)
     mapped = map_issue(created)
     mapped["priority"] = "Medium"
+    if due:
+        mapped["dueDate"] = due
     _invalidate()
     return mapped
 
@@ -591,6 +696,9 @@ def update_issue(token: str, number: int, body: dict) -> dict:
         raise GitHubError(400, "status must be Triage, To Do, In Progress, Review, or Done.")
     if "type" in body and body.get("type") not in TYPE_LABELS:
         raise GitHubError(400, "type must be Epic, Story, Bug, Chore, or Task.")
+    if "assignee" in body:
+        _parse_assignee(body.get("assignee"))
+    due = _parse_due(body.get("dueDate")) if "dueDate" in body else None
     _, current, _ = _github("GET", f"/repos/{REPO}/issues/{number}", token)
     if not isinstance(current, dict) or "pull_request" in current:
         raise GitHubError(404, "Issue not found.")
@@ -627,20 +735,37 @@ def update_issue(token: str, number: int, body: dict) -> dict:
         kept = [name for name in base if name not in TYPE_BY_LABEL]
         kept.append(TYPE_LABELS[kind])
         patch["labels"] = kept
-    if not patch:
-        raise GitHubError(400, "Provide status, title, body, or type.")
-    _, updated, _ = _github("PATCH", f"/repos/{REPO}/issues/{number}", token, patch)
-    if not isinstance(updated, dict):
-        raise GitHubError(502, "GitHub did not return the updated issue.")
-    if "status" in body:
-        _sync_project_item(token, updated, body.get("status"), None, True)
+    if "assignee" in body:
+        assignee = _parse_assignee(body.get("assignee"))
+        patch["assignees"] = [assignee] if assignee else []
+    if not patch and due is None:
+        raise GitHubError(400, "Provide status, title, body, type, assignee, or dueDate.")
+    if patch:
+        _, updated, _ = _github("PATCH", f"/repos/{REPO}/issues/{number}", token, patch)
+        if not isinstance(updated, dict):
+            raise GitHubError(502, "GitHub did not return the updated issue.")
+    else:
+        updated = current
+    if "status" in body or due is not None:
+        _sync_project_item(
+            token,
+            updated,
+            body.get("status") if "status" in body else None,
+            None,
+            True,
+            due,
+        )
     mapped = map_issue(updated)
     try:
         row = _project_items(token).get(number)
         if row and row.get("priority"):
             mapped["priority"] = row["priority"]
+        if row and row.get("due") and due is None:
+            mapped["dueDate"] = row["due"]
     except Exception as err:
         print("github-issues project priority read failed", type(err).__name__)
+    if due is not None:
+        mapped["dueDate"] = due
     _invalidate()
     return mapped
 

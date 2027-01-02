@@ -45,6 +45,14 @@ const TYPE_LABEL: Record<Ticket["Type"], string> = {
 };
 
 const CREATE_TYPES: Ticket["Type"][] = ["Story", "Bug", "Chore", "Task", "Epic"];
+const ASSIGNEE_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
+
+function loginInitials(login: string): string {
+  const parts = login.split(/[\s._-]+/).filter(Boolean);
+  if (!parts.length) return "UA";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
 
 
 export interface TicketKanbanProps {
@@ -62,6 +70,8 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
   const [draftTitle, setDraftTitle] = useState("");
   const [draftNote, setDraftNote] = useState("");
   const [draftType, setDraftType] = useState<TicketType>("Story");
+  const [draftAssignee, setDraftAssignee] = useState("");
+  const [draftDue, setDraftDue] = useState("");
   const [editing, setEditing] = useState<Ticket | null>(null);
   const [saving, setSaving] = useState(false);
   const [editorError, setEditorError] = useState("");
@@ -271,6 +281,9 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
       setEditing(ticket);
       setDraftTitle(ticket.Title);
       setDraftNote(ticket.Body || "");
+      setDraftType(ticket.Type);
+      setDraftAssignee(ticket.AssigneeName === "Unassigned" ? "" : ticket.AssigneeName);
+      setDraftDue(ticket.DueDate || "");
       setEditorError("");
       setSelected(ticket);
       setEditorOpen(true);
@@ -292,6 +305,9 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
       setEditing(null);
       setDraftTitle("");
       setDraftNote("");
+      setDraftType("Story");
+      setDraftAssignee("");
+      setDraftDue("");
       setEditorError("");
       setEditorOpen(true);
     }
@@ -321,6 +337,8 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
     setDraftTitle("");
     setDraftNote("");
     setDraftType("Story");
+    setDraftAssignee("");
+    setDraftDue("");
     setEditorError("");
     setEditorOpen(true);
   };
@@ -329,19 +347,32 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
     setEditing(ticket);
     setDraftTitle(ticket.Title);
     setDraftNote(ticket.Body || "");
+    setDraftType(ticket.Type);
+    setDraftAssignee(ticket.AssigneeName === "Unassigned" ? "" : ticket.AssigneeName);
+    setDraftDue(ticket.DueDate || "");
     setEditorError("");
     setEditorOpen(true);
   };
 
   const saveTicketForm = async () => {
     if (!draftTitle.trim() || saving) return;
+    const login = draftAssignee.trim();
+    if (login && !ASSIGNEE_RE.test(login)) {
+      setEditorError("Assignee must be a GitHub username, or leave it blank.");
+      return;
+    }
+    const assignment = {
+      Assignee: login ? loginInitials(login) : "UA",
+      AssigneeName: login || "Unassigned",
+      DueDate: draftDue,
+    };
     setSaving(true);
     setEditorError("");
     try {
     if (editing) {
-      const updated = { ...editing, Title: draftTitle.trim(), Body: draftNote };
+      const updated = { ...editing, Title: draftTitle.trim(), Body: draftNote, ...assignment };
       setTickets((prev) => prev.map((t) => (t.Id === editing.Id ? updated : t)));
-      const saved = await dataSource.updateTicket(updated);
+      const saved = await dataSource.updateTicket(updated, { includeAssignment: true });
       setTickets((prev) => prev.map((t) => (t.Id === editing.Id ? saved : t)));
       setSelected(saved);
       setNotice("Updated " + saved.Id + ".");
@@ -352,9 +383,7 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
         Type: draftType,
         Status: "Triage",
         Priority: "Medium",
-        Assignee: "UA",
-        AssigneeName: "Unassigned",
-        DueDate: "",
+        ...assignment,
         Body: draftNote,
       };
       if (!dataSource.createTicket) {
@@ -573,7 +602,7 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
               </dd>
             </dl>
             <button type="button" className="tk-buddy-btn" onClick={() => openEdit(selected)}>
-              Edit title / notes
+              Edit ticket
             </button>
           </aside>
         ) : null}
@@ -607,6 +636,28 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
                 </select>
               </label>
             ) : null}
+            <label>
+              Assignee
+              <input
+                aria-label="Assignee GitHub username"
+                placeholder="GitHub username"
+                value={draftAssignee}
+                onChange={(e) => setDraftAssignee(e.target.value)}
+                maxLength={39}
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+              />
+            </label>
+            <label>
+              Due date
+              <input
+                aria-label="Due date"
+                type="date"
+                value={draftDue}
+                onChange={(e) => setDraftDue(e.target.value)}
+              />
+            </label>
             <TicketNoteEditor
               value={draftNote}
               onChange={setDraftNote}
