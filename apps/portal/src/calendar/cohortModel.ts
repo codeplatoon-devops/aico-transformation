@@ -24,6 +24,8 @@ export interface CohortEvent {
   InstructorKey: string;
   Instructor: string;
   DateKey: string;
+  Notes: string;
+  TimeLabel: string;
 }
 
 /** Offset of America/Denver from UTC, in minutes, at an instant. */
@@ -106,6 +108,8 @@ export function sessionsToEvents(sessions: Session[]): CohortEvent[] {
       InstructorKey: instructor || NO_INSTRUCTOR,
       Instructor: label,
       DateKey: s.date,
+      Notes: s.notes?.trim() || "",
+      TimeLabel: s.allDay || !s.start || !s.end ? "All day" : s.start + "–" + s.end + " MT",
     };
   });
 }

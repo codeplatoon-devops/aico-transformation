@@ -573,6 +573,85 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
     }
   };
 
+  const saveCalendarTicket = async (
+    ticket: Ticket,
+    patch: import("../tickets/dataSource").TicketPatch,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      if (dataSource.patchTicket) {
+        await dataSource.patchTicket(ticket, patch);
+      } else {
+        await dataSource.updateTicket({ ...ticket, ...patch }, { includeAssignment: true });
+      }
+      setNotice("Updated " + ticket.Id + ".");
+      await reloadTickets();
+      setDetailVersion((v) => v + 1);
+      return { ok: true };
+    } catch (err) {
+      const error = err instanceof Error ? err.message : "Could not save the ticket.";
+      setNotice(error);
+      await reloadTickets();
+      return { ok: false, error };
+    }
+  };
+
+  const createCalendarTicket = async (draft: {
+    Title: string;
+    Type: Ticket["Type"];
+    Status: Ticket["Status"];
+    Priority: Ticket["Priority"];
+    AssigneeName: string;
+    DueDate: string;
+    Labels: string[];
+    Body: string;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    if (!dataSource.createTicket) {
+      return { ok: false, error: "Creating issues is not supported by this data source." };
+    }
+    try {
+      const login = draft.AssigneeName === "Unassigned" ? "" : draft.AssigneeName;
+      const created = await dataSource.createTicket({
+        Id: "NEW",
+        Title: draft.Title,
+        Type: draft.Type,
+        Status: draft.Status,
+        Priority: draft.Priority,
+        Assignee: login ? loginInitials(login) : "UA",
+        AssigneeName: login || "Unassigned",
+        DueDate: draft.DueDate,
+        Labels: draft.Labels,
+        Body: draft.Body,
+      });
+      setNotice("Created " + created.Id + ".");
+      await reloadTickets();
+      return { ok: true };
+    } catch (err) {
+      const error = err instanceof Error ? err.message : "Could not create the ticket.";
+      setNotice(error);
+      return { ok: false, error };
+    }
+  };
+
+  const closeCalendarTicket = async (ticket: Ticket): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      if (dataSource.patchTicket) {
+        await dataSource.patchTicket(ticket, { State: "closed" });
+      } else {
+        return { ok: false, error: "Closing issues is not supported by this data source." };
+      }
+      setTickets((prev) => prev.filter((t) => t.Id !== ticket.Id));
+      setSelected((cur) => (cur && cur.Id === ticket.Id ? null : cur));
+      setNotice("Closed " + ticket.Id + " on GitHub.");
+      await reloadTickets();
+      return { ok: true };
+    } catch (err) {
+      const error = err instanceof Error ? err.message : "Could not close the issue.";
+      setNotice(error);
+      await reloadTickets();
+      return { ok: false, error };
+    }
+  };
+
   const patchSelected = async (patch: TicketDetailPatch): Promise<boolean> => {
     if (!selected || detailSaving) return false;
     const before = selected;
@@ -724,12 +803,17 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
           <TicketCalendar
             tickets={visible}
             assignees={knownAssignees}
+            writesEnabled={dataSource.writesEnabled !== false}
             onOpenTicket={(ticket) => {
               returnFocus.current = document.activeElement as HTMLElement | null;
               setDetailSaveError("");
               setSelected(ticket);
             }}
             onSchedule={scheduleTicket}
+            onSaveTicket={saveCalendarTicket}
+            onCreateTicket={createCalendarTicket}
+            onCloseTicket={closeCalendarTicket}
+            onRefresh={reloadTickets}
           />
         ) : (
         <div

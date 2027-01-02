@@ -6,13 +6,27 @@ import {
   ResourcesDirective,
   ResourceDirective,
   Inject,
+  Day,
   Week,
+  WorkWeek,
   Month,
   Agenda,
+  MonthAgenda,
   TimelineViews,
   TimelineMonth,
+  DragAndDrop,
+  Print,
+  ExcelExport,
+  ICalendarExport,
 } from "@syncfusion/ej2-react-schedule";
-import type { PopupOpenEventArgs, EventClickArgs } from "@syncfusion/ej2-react-schedule";
+import type {
+  ActionEventArgs,
+  CellClickEventArgs,
+  DragEventArgs,
+  PopupOpenEventArgs,
+} from "@syncfusion/ej2-react-schedule";
+import { ContextMenuComponent } from "@syncfusion/ej2-react-navigations";
+import type { BeforeOpenCloseMenuEventArgs, MenuEventArgs, MenuItemModel } from "@syncfusion/ej2-navigations";
 import { codebuddyApiBaseUrl } from "../config/staffEnv";
 import {
   DENVER,
@@ -21,8 +35,17 @@ import {
   isSession,
   recurringSessions,
   sessionsToEvents,
+  type CohortEvent,
   type Session,
 } from "./cohortModel";
+import { denverDateKey } from "./calendarModel";
+import {
+  CLASS_WORK_DAYS,
+  CLASS_WORK_HOURS,
+  SCHEDULE_END_HOUR,
+  SCHEDULE_START_HOUR,
+  addSchedulerToolbarActions,
+} from "./schedulerConfig";
 import CohortEditDialog, { sessionDay, valuesOf, type CellValues, type EditRequest, type SaveResult } from "./CohortEditDialog";
 import "./CohortSchedule.css";
 
@@ -35,7 +58,18 @@ type LoadState =
   | { kind: "ready"; sessions: Session[]; instructors: string[]; recurring: boolean }
   | { kind: "error"; message: string };
 
-const DRAG_TYPE = "text/aico-course-session";
+const CELL_READONLY_MESSAGE = "Sessions come from the sheet; add class days there.";
+
+interface CourseQuickInfoData {
+  elementType?: "cell" | "event";
+  DateKey?: string;
+  Subject?: string;
+  StartTime?: Date;
+  EndTime?: Date;
+  Instructor?: string;
+  Notes?: string;
+  TimeLabel?: string;
+}
 
 function denverToday(): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: DENVER, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -59,11 +93,11 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
   const [status, setStatus] = useState("");
   const [edit, setEdit] = useState<EditRequest | null>(null);
   const scheduleRef = useRef<ScheduleComponent>(null);
-  const wrapRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<ContextMenuComponent>(null);
   const requestRef = useRef(0);
   const editingRef = useRef(false);
   editingRef.current = edit !== null;
-  const draggingRef = useRef<string | null>(null);
+  const contextSessionRef = useRef<Session | null>(null);
 
   const load = useCallback(
     async (refresh: boolean, background = false) => {
@@ -115,7 +149,7 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
   useEffect(() => {
     void load(false);
     const poll = () => {
-      if (document.visibilityState === "visible" && !editingRef.current && !draggingRef.current) {
+      if (document.visibilityState === "visible" && !editingRef.current) {
         void load(false, true);
       }
     };
@@ -159,84 +193,32 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
 
   const sessionsRef = useRef(sessions);
   sessionsRef.current = sessions;
+  const eventsRef = useRef(events);
+  eventsRef.current = events;
   const instructorsRef = useRef(instructors);
   instructorsRef.current = instructors;
   const editableRef = useRef(editable);
   editableRef.current = editable;
 
-  const openEdit = useCallback((date: string | undefined) => {
+  const closeQuickInfo = () => {
+    scheduleRef.current?.closeQuickInfoPopup();
+  };
+
+  const openEdit = useCallback((date: string | undefined, opts?: { clearInstructor?: boolean }) => {
     if (!editableRef.current || !date) return;
     const session = sessionsRef.current.find((s) => s.date === date);
-    if (session && session.instructorValue !== undefined) setEdit({ session });
+    if (!session || session.instructorValue === undefined) return;
+    closeQuickInfo();
+    if (opts?.clearInstructor) {
+      setEdit({ session, initialInstructor: "-", confirmImmediately: true });
+    } else {
+      setEdit({ session });
+    }
   }, []);
-
-  useEffect(() => {
-    const wrap = wrapRef.current;
-    if (!wrap) return;
-
-    const onDragStart = (e: DragEvent) => {
-      const item = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-course-date]") : null;
-      if (!item || !editableRef.current || scheduleRef.current?.currentView !== "TimelineMonth") return;
-      const date = item.getAttribute("data-course-date");
-      if (!date) return;
-      draggingRef.current = date;
-      if (e.dataTransfer) {
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData(DRAG_TYPE, date);
-      }
-    };
-    const onDragOver = (e: DragEvent) => {
-      if (!draggingRef.current) return;
-      const cell = e.target instanceof Element ? e.target.closest("[data-group-index]") : null;
-      if (cell && wrap.contains(cell)) {
-        e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-      }
-    };
-    const onDrop = (e: DragEvent) => {
-      const date = draggingRef.current;
-      draggingRef.current = null;
-      if (!date) return;
-      e.preventDefault();
-      const schedule = scheduleRef.current;
-      if (!schedule || schedule.currentView !== "TimelineMonth") return;
-      const cell = e.target instanceof Element ? e.target.closest("[data-group-index]") : null;
-      if (!cell) return;
-      const group = Number(cell.getAttribute("data-group-index"));
-      const id = schedule.getResourcesByIndex(group)?.resourceData?.id;
-      const session = sessionsRef.current.find((s) => s.date === date);
-      if (!session || typeof id !== "string") return;
-      const target =
-        id === NO_INSTRUCTOR ? "-" : instructorsRef.current.find((v) => v !== "-" && displayName(v) === id);
-      if (target === undefined) {
-        setStatus("That instructor could not be selected. Open the session to choose an instructor.");
-        return;
-      }
-      const current = valuesOf(session);
-      if (target === current.instructor || displayName(target) === session.instructor) return;
-      setStatus("");
-      setEdit({ session, initialInstructor: target, confirmImmediately: true });
-    };
-    const onDragEnd = () => {
-      draggingRef.current = null;
-    };
-
-    wrap.addEventListener("dragstart", onDragStart);
-    wrap.addEventListener("dragover", onDragOver);
-    wrap.addEventListener("drop", onDrop);
-    wrap.addEventListener("dragend", onDragEnd);
-    return () => {
-      wrap.removeEventListener("dragstart", onDragStart);
-      wrap.removeEventListener("dragover", onDragOver);
-      wrap.removeEventListener("drop", onDrop);
-      wrap.removeEventListener("dragend", onDragEnd);
-    };
-  }, [state.kind]);
 
   const save = async (date: string, next: CellValues, expected: CellValues): Promise<SaveResult> => {
     try {
       const headers = await getAuthHeaders();
-      // Ignore any read that started before this write.
       requestRef.current += 1;
       setRefreshing(false);
       const res = await fetch(codebuddyApiBaseUrl() + "/schedule/instructors/" + encodeURIComponent(date), {
@@ -259,22 +241,278 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
   };
 
   const onPopupOpen = (args: PopupOpenEventArgs) => {
-    // The built-in editor and popups stay off; editing uses the portal's own dialog.
+    if (args.type === "Editor") {
+      args.cancel = true;
+      closeQuickInfo();
+      const data = args.data as CourseQuickInfoData | undefined;
+      if (data?.DateKey) {
+        openEdit(data.DateKey);
+      } else {
+        setStatus(CELL_READONLY_MESSAGE);
+      }
+      return;
+    }
+    if (args.type === "DeleteAlert") {
+      args.cancel = true;
+      closeQuickInfo();
+      setStatus("Sessions cannot be deleted here. Edit or mark 'No class' in the Fox-Instructor Schedule sheet.");
+    }
+  };
+
+  const onCellDoubleClick = (args: CellClickEventArgs) => {
+    args.cancel = true;
+    setStatus(CELL_READONLY_MESSAGE);
+  };
+
+  const onDragStop = (args: DragEventArgs) => {
+    args.cancel = true;
+    const schedule = scheduleRef.current;
+    if (!schedule || !editableRef.current) return;
+    const data = args.data as { DateKey?: string; StartTime?: Date } | undefined;
+    const session = sessionsRef.current.find((s) => s.date === data?.DateKey);
+    if (!session) return;
+
+    const landedDate = data?.StartTime ? denverDateKey(new Date(data.StartTime)) : session.date;
+    if (landedDate !== session.date) {
+      setStatus("Sessions cannot be moved to another date. Dates come from the Fox-Instructor Schedule sheet; drag between instructors on the same date to reassign.");
+      return;
+    }
+
+    if (!schedule.currentView.startsWith("Timeline")) {
+      setStatus("Switch to a Timeline (By instructor) view to drag a session to another instructor.");
+      return;
+    }
+
+    let group = args.groupIndex;
+    if (group === undefined || group === null) {
+      const target = args.target ?? (args.event ? document.elementFromPoint(args.event.clientX, args.event.clientY) : null);
+      const cell = target instanceof Element ? target.closest("[data-group-index]") : null;
+      const attr = cell?.getAttribute("data-group-index");
+      if (attr !== null && attr !== undefined) group = Number(attr);
+    }
+    if (group === undefined || group === null || group < 0) return;
+
+    const id = schedule.getResourcesByIndex(group)?.resourceData?.id;
+    if (typeof id !== "string") return;
+    const targetInstructor =
+      id === NO_INSTRUCTOR ? "-" : instructorsRef.current.find((v) => v !== "-" && displayName(v) === id);
+    if (targetInstructor === undefined) {
+      setStatus("That instructor could not be selected. Open the session to choose an instructor.");
+      return;
+    }
+    const current = valuesOf(session);
+    if (targetInstructor === current.instructor || displayName(targetInstructor) === session.instructor) return;
+    setStatus("");
+    setEdit({ session, initialInstructor: targetInstructor, confirmImmediately: true });
+  };
+
+  const onActionBegin = (args: ActionEventArgs) => {
+    if (args.requestType === "toolbarItemRendering") {
+      addSchedulerToolbarActions(args, {
+        onRefresh: () => {
+          void load(true);
+        },
+        onPrint: () => {
+          scheduleRef.current?.print();
+        },
+        onExportIcs: () => {
+          // Export ONLY Fox-Instructor Schedule fields.
+          const safeIcs = eventsRef.current.map((ev) => ({
+            Id: ev.Id,
+            Subject: ev.Subject,
+            StartTime: ev.StartTime,
+            EndTime: ev.EndTime,
+            IsAllDay: ev.IsAllDay,
+            Description: ev.Notes,
+          }));
+          scheduleRef.current?.exportToICalendar("foxtrot-cohort-schedule", safeIcs);
+          setStatus("Exported cohort schedule to ICS.");
+        },
+        onExportExcel: () => {
+          // Export ONLY Fox-Instructor Schedule fields.
+          const safeExcel = eventsRef.current.map((ev) => ({
+            DateKey: ev.DateKey,
+            Subject: ev.Subject,
+            Instructor: ev.Instructor,
+            StartTime: ev.StartTime,
+            EndTime: ev.EndTime,
+            IsAllDay: ev.IsAllDay,
+            Notes: ev.Notes,
+          }));
+          scheduleRef.current?.exportToExcel({
+            fileName: "foxtrot-cohort-schedule.xlsx",
+            fields: ["DateKey", "Subject", "Instructor", "StartTime", "EndTime", "IsAllDay", "Notes"],
+            customData: safeExcel,
+          });
+          setStatus("Exported cohort schedule to Excel.");
+        },
+      });
+      return;
+    }
+    if (args.requestType === "eventCreate" || args.requestType === "eventChange" || args.requestType === "eventRemove") {
+      args.cancel = true;
+    }
+  };
+
+  const contextMenuItems: MenuItemModel[] = useMemo(
+    () => [
+      { id: "edit-session", text: "Edit session", iconCss: "e-icons e-edit" },
+      { id: "clear-instructor", text: "Clear instructor (-)", iconCss: "e-icons e-close" },
+      { id: "about-add", text: "About adding sessions", iconCss: "e-icons e-circle-info" },
+      { separator: true },
+      { id: "go-today", text: "Today", iconCss: "e-icons e-timeline-today" },
+      { id: "refresh", text: "Refresh", iconCss: "e-icons e-refresh" },
+    ],
+    [],
+  );
+
+  const onContextMenuBeforeOpen = (args: BeforeOpenCloseMenuEventArgs) => {
+    const schedule = scheduleRef.current;
+    const menu = menuRef.current;
+    if (!schedule || !menu) return;
+    const target = args.event?.target as HTMLElement | null;
+    if (!target) {
+      args.cancel = true;
+      return;
+    }
+    const eventEl = target.closest<HTMLElement>(".e-appointment, .e-agenda-item");
+    if (eventEl) {
+      const details = schedule.getEventDetails(eventEl) as { DateKey?: string } | undefined;
+      const session = sessionsRef.current.find((s) => s.date === details?.DateKey);
+      if (session) {
+        contextSessionRef.current = session;
+        if (editableRef.current && session.instructorValue !== undefined) {
+          menu.showItems(["edit-session", "clear-instructor"], true);
+        } else {
+          menu.hideItems(["edit-session", "clear-instructor"], true);
+        }
+        menu.hideItems(["about-add"], true);
+        return;
+      }
+    }
+    const cellEl = target.closest<HTMLElement>(".e-work-cells, .e-all-day-cells, .e-month-cells");
+    if (cellEl) {
+      contextSessionRef.current = null;
+      menu.hideItems(["edit-session", "clear-instructor"], true);
+      menu.showItems(["about-add"], true);
+      return;
+    }
     args.cancel = true;
   };
 
-  const onEventClick = (args: EventClickArgs) => {
-    args.cancel = true;
-    const data = (Array.isArray(args.event) ? args.event[0] : args.event) as { DateKey?: string } | undefined;
-    openEdit(data?.DateKey);
+  const onContextMenuSelect = (args: MenuEventArgs) => {
+    const id = args.item.id;
+    const session = contextSessionRef.current;
+    if (id === "edit-session" && session) {
+      openEdit(session.date);
+    } else if (id === "clear-instructor" && session) {
+      openEdit(session.date, { clearInstructor: true });
+    } else if (id === "about-add") {
+      setStatus(CELL_READONLY_MESSAGE);
+    } else if (id === "go-today") {
+      if (scheduleRef.current) scheduleRef.current.selectedDate = new Date();
+    } else if (id === "refresh") {
+      void load(true);
+    }
   };
 
-  const eventTemplate = (props: { Subject: string; DateKey?: string }) => {
-    const session = sessionsRef.current.find((s) => s.date === props.DateKey);
-    const title = props.Subject + (session?.notes ? "\n" + session.notes : "");
+  const eventTemplate = (props: CohortEvent) => (
+    <div className="cs-event" data-course-date={props.DateKey}>
+      <span className="cs-event-text">{props.Subject}</span>
+    </div>
+  );
+
+  const tooltipTemplate = (props: CohortEvent) => (
+    <div className="aico-tooltip">
+      <div className="aico-tooltip-title">{props.Subject}</div>
+      <div className="aico-tooltip-meta">
+        <span>{props.DateKey ? sessionDay(props.DateKey) : ""}</span>
+        <span>·</span>
+        <span>{props.TimeLabel || "Class session"}</span>
+      </div>
+      {props.Notes ? <div className="aico-tooltip-tags">{props.Notes}</div> : null}
+    </div>
+  );
+
+  const quickInfoHeader = (props: CourseQuickInfoData) => {
+    const isCell = props.elementType === "cell";
+    const cellDate = props.StartTime ? sessionDay(denverDateKey(new Date(props.StartTime))) : "";
     return (
-      <div className="cs-event" title={title} data-course-date={props.DateKey} draggable={editable}>
-        <span className="cs-event-text">{props.Subject}</span>
+      <div className="aico-qi-head cs-qi-head">
+        <div className="aico-qi-title">
+          {isCell ? "No session · " + cellDate : props.Subject || "Cohort session"}
+        </div>
+        <button
+          type="button"
+          className="aico-qi-close"
+          aria-label="Close popup"
+          onClick={closeQuickInfo}
+        >
+          ×
+        </button>
+      </div>
+    );
+  };
+
+  const quickInfoContent = (props: CourseQuickInfoData) => {
+    if (props.elementType === "cell") {
+      return (
+        <div className="aico-qi-body">
+          <p className="aico-qi-readonly">{CELL_READONLY_MESSAGE}</p>
+        </div>
+      );
+    }
+    const session = sessionsRef.current.find((s) => s.date === props.DateKey);
+    const notes = session?.notes?.trim() || props.Notes || "";
+    const time = props.TimeLabel || (session?.allDay || !session?.start || !session?.end ? "All day" : session.start + "–" + session.end + " MT");
+    return (
+      <div className="aico-qi-body">
+        <dl className="aico-qi-details">
+          <div><dt>Date</dt><dd>{props.DateKey ? sessionDay(props.DateKey) : ""}</dd></div>
+          <div><dt>Time</dt><dd>{time}</dd></div>
+          <div><dt>Instructor</dt><dd>{session?.instructor || props.Instructor || "Instructor not listed"}</dd></div>
+          {notes ? <div><dt>Notes</dt><dd>{notes}</dd></div> : null}
+        </dl>
+      </div>
+    );
+  };
+
+  const quickInfoFooter = (props: CourseQuickInfoData) => {
+    if (props.elementType === "cell") {
+      return (
+        <div className="aico-qi-foot">
+          <button type="button" className="cs-btn" onClick={closeQuickInfo}>
+            Close
+          </button>
+        </div>
+      );
+    }
+    const session = sessionsRef.current.find((s) => s.date === props.DateKey);
+    const canEdit = Boolean(editable && session && session.instructorValue !== undefined);
+    return (
+      <div className="aico-qi-foot">
+        {canEdit ? (
+          <>
+            <button
+              type="button"
+              className="cs-btn"
+              onClick={() => openEdit(props.DateKey, { clearInstructor: true })}
+            >
+              Clear instructor
+            </button>
+            <button
+              type="button"
+              className="cs-btn ce-primary"
+              onClick={() => openEdit(props.DateKey)}
+            >
+              Edit
+            </button>
+          </>
+        ) : (
+          <button type="button" className="cs-btn" onClick={closeQuickInfo}>
+            Close
+          </button>
+        )}
       </div>
     );
   };
@@ -289,7 +527,7 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
           </button>
         </div>
         <p className="cs-sub">Foxtrot sessions: Mon and Tue 4:30–8:30 PM, Sat 7:00 AM–4:00 PM, Mountain Time. Labels show who is teaching.</p>
-        {editable ? <p className="cs-sub">Select a session to edit its instructor or notes. In By instructor, drag a session to another instructor.</p> : null}
+        {editable ? <p className="cs-sub">Click a session for details and Edit, double-click to edit, or drag between instructors in a Timeline view.</p> : null}
       </div>
       <p className="cs-note" role="status" aria-live="polite">{status}</p>
       {state.kind === "loading" ? <p role="status">Loading the cohort schedule…</p> : null}
@@ -303,7 +541,7 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
         <p className="cs-note" role="status">The instructor sheet lists no dated sessions, so the regular Foxtrot days are shown without instructors.</p>
       ) : null}
       {state.kind === "ready" ? (
-        <div className="cs-schedule" ref={wrapRef}>
+        <div className="cs-schedule">
           <ScheduleComponent
             id="aico-cohort-schedule"
             ref={scheduleRef}
@@ -311,9 +549,14 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
             timezone={DENVER}
             currentView="Month"
             selectedDate={selectedDate}
-            readonly
-            showQuickInfo={false}
-            allowDragAndDrop={false}
+            workDays={CLASS_WORK_DAYS}
+            workHours={CLASS_WORK_HOURS}
+            startHour={SCHEDULE_START_HOUR}
+            endHour={SCHEDULE_END_HOUR}
+            showTimeIndicator
+            allowKeyboardInteraction
+            showQuickInfo
+            allowDragAndDrop={editable}
             allowResizing={false}
             eventSettings={{
               dataSource: events as unknown as Record<string, unknown>[],
@@ -325,9 +568,18 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
                 isAllDay: { name: "IsAllDay" },
               },
               template: eventTemplate as unknown as string,
+              enableTooltip: true,
+              tooltipTemplate: tooltipTemplate as unknown as string,
+            }}
+            quickInfoTemplates={{
+              header: quickInfoHeader as unknown as string,
+              content: quickInfoContent as unknown as string,
+              footer: quickInfoFooter as unknown as string,
             }}
             popupOpen={onPopupOpen}
-            eventClick={onEventClick}
+            cellDoubleClick={onCellDoubleClick}
+            dragStop={onDragStop}
+            actionBegin={onActionBegin}
           >
             <ResourcesDirective>
               <ResourceDirective
@@ -342,13 +594,42 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
               />
             </ResourcesDirective>
             <ViewsDirective>
-              <ViewDirective option="Month" />
+              <ViewDirective option="Day" />
               <ViewDirective option="Week" />
+              <ViewDirective option="WorkWeek" />
+              <ViewDirective option="Month" />
               <ViewDirective option="Agenda" />
-              <ViewDirective option="TimelineMonth" displayName="By instructor" group={{ resources: ["Instructors"] }} />
+              <ViewDirective option="MonthAgenda" />
+              <ViewDirective option="TimelineDay" displayName="By instructor (Day)" group={{ resources: ["Instructors"] }} allowVirtualScrolling />
+              <ViewDirective option="TimelineWeek" displayName="By instructor (Week)" group={{ resources: ["Instructors"] }} allowVirtualScrolling />
+              <ViewDirective option="TimelineWorkWeek" displayName="By instructor (Work Week)" group={{ resources: ["Instructors"] }} allowVirtualScrolling />
+              <ViewDirective option="TimelineMonth" displayName="By instructor" group={{ resources: ["Instructors"] }} allowVirtualScrolling />
             </ViewsDirective>
-            <Inject services={[Week, Month, Agenda, TimelineViews, TimelineMonth]} />
+            <Inject
+              services={[
+                Day,
+                Week,
+                WorkWeek,
+                Month,
+                Agenda,
+                MonthAgenda,
+                TimelineViews,
+                TimelineMonth,
+                DragAndDrop,
+                Print,
+                ExcelExport,
+                ICalendarExport,
+              ]}
+            />
           </ScheduleComponent>
+          <ContextMenuComponent
+            id="aico-cohort-context-menu"
+            ref={menuRef}
+            target="#aico-cohort-schedule .e-content-wrap, #aico-cohort-schedule .e-appointment"
+            items={contextMenuItems}
+            beforeOpen={onContextMenuBeforeOpen}
+            select={onContextMenuSelect}
+          />
         </div>
       ) : null}
       {editable ? (

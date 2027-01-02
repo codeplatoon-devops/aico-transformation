@@ -147,7 +147,8 @@ export class GitHubTicketsDataSource implements TicketsDataSource {
     if (!ticket.GitHubIssue) {
       throw new Error("This ticket is not linked to a GitHub issue.");
     }
-    const payload: Record<string, string> = {};
+    const payload: Record<string, unknown> = {};
+    if (patch.Title !== undefined) payload.title = patch.Title;
     if (patch.Status !== undefined) payload.status = patch.Status;
     if (patch.Priority !== undefined) payload.priority = patch.Priority;
     if (patch.AssigneeName !== undefined) {
@@ -155,6 +156,8 @@ export class GitHubTicketsDataSource implements TicketsDataSource {
       payload.assignee = !name || name.toLowerCase() === "unassigned" ? "" : name;
     }
     if (patch.DueDate !== undefined) payload.dueDate = patch.DueDate;
+    if (patch.Labels !== undefined) payload.labels = patch.Labels;
+    if (patch.State !== undefined) payload.state = patch.State;
     const res = await this.request("/issues/" + ticket.GitHubIssue, {
       method: "PATCH",
       body: JSON.stringify(payload),
@@ -171,6 +174,8 @@ export class GitHubTicketsDataSource implements TicketsDataSource {
         body: ticket.Body || "",
         type: ticket.Type,
         status: ticket.Status || "Triage",
+        priority: ticket.Priority || "Medium",
+        ...(ticket.Labels?.length ? { labels: ticket.Labels } : {}),
         ...this.assignmentPayload(ticket),
       }),
     });
