@@ -15,6 +15,7 @@ import "@syncfusion/ej2-tailwind3-theme/styles/schedule/index.css";
 import "@syncfusion/ej2-tailwind3-theme/styles/calendar/index.css";
 import "@syncfusion/ej2-tailwind3-theme/styles/drop-down-list/index.css";
 import "@syncfusion/ej2-tailwind3-theme/styles/toolbar/index.css";
+import "@syncfusion/ej2-tailwind3-theme/styles/sidebar/index.css";
 import { configureAmplify } from "./amplify/configure";
 import { initTheme } from "./theme/theme";
 import "./styles/tailwind.css";

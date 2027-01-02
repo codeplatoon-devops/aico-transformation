@@ -14,6 +14,7 @@
     "@aico/feature-staff-auth": "0.1.0",
     "@syncfusion/ej2-react-interactive-chat": "36.1.30",
     "@syncfusion/ej2-react-kanban": "36.1.30",
+    "@syncfusion/ej2-react-navigations": "36.1.30",
     "@syncfusion/ej2-react-popups": "36.1.28",
     "@syncfusion/ej2-react-schedule": "36.1.30",
     "@syncfusion/ej2-tailwind3-theme": "36.1.30",

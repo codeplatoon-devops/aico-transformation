@@ -25,6 +25,7 @@ import { PRIORITIES, STATUSES, WIP_LIMITS, type Ticket, type TicketStatus, type 
 import { formatDue, isOverdue } from "../tickets/dueDate";
 import { assigneeChoices, readGithubLogin } from "../welcome/staffProfile";
 import TicketCalendar from "../calendar/TicketCalendar";
+import { navigateToView, usePortalView } from "../navigation/navigation";
 import CohortSchedule from "../calendar/CohortSchedule";
 import type { SchedulePatch } from "../calendar/calendarModel";
 import "./TicketKanban.css";
@@ -99,22 +100,8 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
   const [discussing, setDiscussing] = useState<Ticket | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const [ticketChat, setTicketChat] = useState<Ticket | null>(null);
-  const [view, setView] = useState<"board" | "calendar" | "cohort">(() => {
-    try {
-      const saved = window.localStorage.getItem("aico.tickets.view");
-      return saved === "calendar" || saved === "cohort" ? saved : "board";
-    } catch {
-      return "board";
-    }
-  });
-  const chooseView = (next: "board" | "calendar" | "cohort") => {
-    setView(next);
-    try {
-      window.localStorage.setItem("aico.tickets.view", next);
-    } catch {
-      /* storage unavailable */
-    }
-  };
+  const view = usePortalView();
+  const chooseView = navigateToView;
 
   const toggleAssist = () => {
     setAssistOpen((open) => {
