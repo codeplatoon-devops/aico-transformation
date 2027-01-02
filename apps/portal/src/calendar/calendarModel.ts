@@ -73,7 +73,7 @@ export interface AssigneeResource {
   color: string;
 }
 
-/** Timeline rows: Unassigned first, then every assignee on a ticket or in the known staff list. */
+/** Timeline rows: Unassigned first, then every assignee who has an open ticket. The collaborator list is ~100 logins, which would make the timeline unusable. */
 export function assigneeResources(tickets: Ticket[], known: string[]): AssigneeResource[] {
   const names = new Set<string>();
   for (const t of tickets) {

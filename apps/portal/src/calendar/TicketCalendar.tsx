@@ -59,7 +59,7 @@ export default function TicketCalendar({ tickets, assignees, onOpenTicket, onSch
 
   const events = useMemo(() => ticketsToEvents(tickets), [tickets]);
   const undated = useMemo(() => undatedTickets(tickets), [tickets]);
-  const resources = useMemo(() => assigneeResources(tickets, assignees), [tickets, assignees]);
+  const resources = useMemo(() => assigneeResources(tickets, []), [tickets, assignees]);
 
   const findTicket = (id: string | undefined) => ticketsRef.current.find((t) => t.Id === id);
 
@@ -252,8 +252,7 @@ export default function TicketCalendar({ tickets, assignees, onOpenTicket, onSch
               <ViewDirective option="Month" />
               <ViewDirective option="Week" />
               <ViewDirective option="Agenda" />
-              <ViewDirective option="TimelineWeek" displayName="Timeline by assignee" group={{ resources: ["Assignees"] }} />
-              <ViewDirective option="TimelineMonth" displayName="Timeline month" group={{ resources: ["Assignees"] }} />
+                            <ViewDirective option="TimelineMonth" displayName="Timeline by assignee" group={{ resources: ["Assignees"] }} />
             </ViewsDirective>
             <Inject services={[Day, Week, Month, Agenda, TimelineViews, TimelineMonth, DragAndDrop, Resize]} />
           </ScheduleComponent>
