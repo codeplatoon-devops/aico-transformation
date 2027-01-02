@@ -17,7 +17,6 @@ import {
   DragAndDrop,
   Print,
   ExcelExport,
-  ICalendarExport,
 } from "@syncfusion/ej2-react-schedule";
 import type {
   ActionEventArgs,
@@ -46,6 +45,7 @@ import {
   SCHEDULE_START_HOUR,
   addSchedulerToolbarActions,
 } from "./schedulerConfig";
+import { denverWallDate, downloadICalendar } from "./calendarExport";
 import CohortEditDialog, { sessionDay, valuesOf, type CellValues, type EditRequest, type SaveResult } from "./CohortEditDialog";
 import "./CohortSchedule.css";
 
@@ -317,15 +317,15 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
         },
         onExportIcs: () => {
           // Export ONLY Fox-Instructor Schedule fields.
-          const safeIcs = eventsRef.current.map((ev) => ({
-            Id: ev.Id,
+          downloadICalendar("foxtrot-cohort-schedule", eventsRef.current.map((ev) => ({
+            Id: ev.DateKey,
             Subject: ev.Subject,
             StartTime: ev.StartTime,
             EndTime: ev.EndTime,
             IsAllDay: ev.IsAllDay,
             Description: ev.Notes,
-          }));
-          scheduleRef.current?.exportToICalendar("foxtrot-cohort-schedule", safeIcs);
+            DateKey: ev.DateKey,
+          })));
           setStatus("Exported cohort schedule to ICS.");
         },
         onExportExcel: () => {
@@ -334,13 +334,13 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
             DateKey: ev.DateKey,
             Subject: ev.Subject,
             Instructor: ev.Instructor,
-            StartTime: ev.StartTime,
-            EndTime: ev.EndTime,
+            StartTime: denverWallDate(ev.StartTime),
+            EndTime: denverWallDate(ev.EndTime),
             IsAllDay: ev.IsAllDay,
             Notes: ev.Notes,
           }));
           scheduleRef.current?.exportToExcel({
-            fileName: "foxtrot-cohort-schedule.xlsx",
+            fileName: "foxtrot-cohort-schedule",
             fields: ["DateKey", "Subject", "Instructor", "StartTime", "EndTime", "IsAllDay", "Notes"],
             customData: safeExcel,
           });
@@ -618,7 +618,6 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
                 DragAndDrop,
                 Print,
                 ExcelExport,
-                ICalendarExport,
               ]}
             />
           </ScheduleComponent>
