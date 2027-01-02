@@ -304,5 +304,70 @@ class GitHubIssuesTests(unittest.TestCase):
 
 
 
+
+    def test_create_supports_priority_and_custom_labels(self):
+        posted = {}
+        synced = {}
+
+        def fake_github(method, path, token, body=None, etag=None):
+            if method == "GET" and "/labels/" in path:
+                return 200, {}, {}
+            if method == "POST" and path.endswith("/issues"):
+                posted.update(body)
+                return 201, {**ISSUE, "labels": [{"name": n} for n in body["labels"]]}, {}
+            raise AssertionError((method, path))
+
+        def fake_sync(token, issue, status, priority, add, due=None):
+            synced.update(priority=priority, due=due)
+
+        with mock.patch.object(handler, "_secret_token", return_value="token"), mock.patch.object(
+            handler, "_github", side_effect=fake_github
+        ), mock.patch.object(handler, "_sync_project_item", side_effect=fake_sync):
+            res = handler.handler(
+                event(
+                    "POST",
+                    "/issues",
+                    {"title": "Labeled", "type": "Task", "priority": "High", "labels": ["scheduler", "ux", "status:done"]},
+                ),
+                None,
+            )
+        self.assertEqual(res["statusCode"], 201)
+        self.assertEqual(posted["labels"], ["type:task", "status:triage", "scheduler", "ux"])
+        self.assertEqual(synced["priority"], "High")
+        self.assertEqual(json.loads(res["body"])["issue"]["priority"], "High")
+
+    def test_patch_updates_custom_labels_and_closes_issue(self):
+        patched = {}
+
+        def fake_github(method, path, token, body=None, etag=None):
+            if method == "GET" and path.endswith("/issues/9"):
+                return 200, {**ISSUE, "labels": [{"name": "status:to-do"}, {"name": "type:story"}, {"name": "old-tag"}]}, {}
+            if method == "PATCH":
+                patched.update(body)
+                return 200, {**ISSUE, "state": body.get("state", "open"), "labels": [{"name": n} for n in body.get("labels", [])]}, {}
+            raise AssertionError((method, path))
+
+        with mock.patch.object(handler, "_secret_token", return_value="token"), mock.patch.object(
+            handler, "_github", side_effect=fake_github
+        ), mock.patch.object(handler, "_project_items", return_value={}):
+            res = handler.handler(
+                event("PATCH", "/issues/9", {"labels": ["calendar", "ux"], "state": "closed"}),
+                None,
+            )
+        self.assertEqual(res["statusCode"], 200)
+        self.assertEqual(patched["labels"], ["status:to-do", "type:story", "calendar", "ux"])
+        self.assertEqual(patched["state"], "closed")
+        self.assertEqual(json.loads(res["body"])["issue"]["state"], "closed")
+
+    def test_invalid_state_and_labels_are_400(self):
+        with mock.patch.object(handler, "_secret_token", return_value="token"):
+            bad_state = handler.handler(event("PATCH", "/issues/9", {"state": "deleted"}), None)
+            bad_labels = handler.handler(event("PATCH", "/issues/9", {"labels": "not-a-list"}), None)
+            bad_prio = handler.handler(event("POST", "/issues", {"title": "Bad", "priority": "Urgent"}), None)
+        self.assertEqual(bad_state["statusCode"], 400)
+        self.assertEqual(bad_labels["statusCode"], 400)
+        self.assertEqual(bad_prio["statusCode"], 400)
+
+
 if __name__ == "__main__":
     unittest.main()
