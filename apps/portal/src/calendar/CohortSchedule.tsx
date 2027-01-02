@@ -541,7 +541,7 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
         <p className="cs-note" role="status">The instructor sheet lists no dated sessions, so the regular Foxtrot days are shown without instructors.</p>
       ) : null}
       {state.kind === "ready" ? (
-        <div className="cs-schedule">
+        <div className="cs-schedule" id="aico-cohort-schedule-wrap">
           <ScheduleComponent
             id="aico-cohort-schedule"
             ref={scheduleRef}
@@ -625,7 +625,7 @@ export default function CohortSchedule({ getAuthHeaders }: CohortScheduleProps) 
           <ContextMenuComponent
             id="aico-cohort-context-menu"
             ref={menuRef}
-            target="#aico-cohort-schedule .e-content-wrap, #aico-cohort-schedule .e-appointment"
+            target="#aico-cohort-schedule-wrap"
             items={contextMenuItems}
             beforeOpen={onContextMenuBeforeOpen}
             select={onContextMenuSelect}
