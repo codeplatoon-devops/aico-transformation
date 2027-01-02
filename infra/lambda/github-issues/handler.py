@@ -8,6 +8,7 @@ Routes (Cognito JWT at API Gateway):
   POST  /issues/{number}/comments
   PATCH /issues/{number}
   GET   /schedule/instructors
+  PATCH /schedule/instructors/{date}
 
 The GitHub token is read from Secrets Manager. Reads of the public repository
 fall back to unauthenticated GitHub requests when the secret is missing or is
@@ -983,6 +984,23 @@ def handler(event, context):
 
         path = _path(event).rstrip("/") or "/"
         path_only = path
+        schedule_edit = re.fullmatch(r"/schedule/instructors/([^/]+)", path_only)
+        if schedule_edit:
+            if method != "PATCH":
+                return _json(405, {"error": "Method not allowed."}, origin)
+            actor = str(claims.get("email") or "").strip()
+            if not actor:
+                return _json(403, {"error": "A signed-in staff email is required to edit the schedule."}, origin)
+            try:
+                body = _parse_body(event)
+            except OverflowError:
+                return _json(413, {"error": "Request body too large."}, origin)
+            except (ValueError, UnicodeError):
+                return _json(400, {"error": "Invalid JSON body."}, origin)
+            status, result = instructor_schedule.update_session(
+                schedule_edit.group(1), body, actor, event.get("queryStringParameters")
+            )
+            return _json(status, result, origin)
         if method == "GET" and path_only == "/schedule/instructors":
             status, body = instructor_schedule.instructors_response(event.get("queryStringParameters"))
             return _json(status, body, origin)
