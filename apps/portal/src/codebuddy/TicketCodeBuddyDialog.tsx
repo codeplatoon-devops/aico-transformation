@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AIAssistViewComponent } from "@syncfusion/ej2-react-interactive-chat";
 import type { PromptRequestEventArgs } from "@syncfusion/ej2-interactive-chat";
 import { DialogComponent } from "@syncfusion/ej2-react-popups";
@@ -175,16 +176,35 @@ export default function TicketCodeBuddyDialog({
     [authEnabled, getAuthHeaders],
   );
 
+  // Guards against a second Approve (double click or Enter) before the disabled state renders.
+  const savingRef = useRef(false);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const approve = async () => {
-    if (!proposal || phase !== "chat") return;
+    if (!proposal || phase !== "chat" || savingRef.current) return;
+    savingRef.current = true;
     setPhase("saving");
     setError("");
-    const ok = await onApprove(proposal);
+    let ok = false;
+    try {
+      ok = await onApprove(proposal);
+    } catch {
+      ok = false;
+    }
+    savingRef.current = false;
+    // The chat may have been closed while the save was in flight; the save itself still finishes.
+    if (!mountedRef.current) return;
     if (ok) {
       setPhase("done");
     } else {
       setPhase("chat");
-      setError("The approved change could not be saved. Nothing else was changed.");
+      setError("The approved change could not be saved completely. Check the ticket before approving again.");
     }
   };
 
@@ -195,7 +215,10 @@ export default function TicketCodeBuddyDialog({
   if (proposal?.assignee && proposal.assignee !== ticket.AssigneeName) fieldRows.push(["Assignee", (ticket.AssigneeName || "Unassigned") + " → " + proposal.assignee]);
   if (proposal?.dueDate && proposal.dueDate !== ticket.DueDate) fieldRows.push(["Due", (ticket.DueDate || "No due date") + " → " + proposal.dueDate]);
 
-  return (
+  // Render through a React portal on document.body. The Syncfusion Dialog with
+  // target=document.body moves its DOM outside #root; without a React portal, React's
+  // delegated events never reach these buttons, so Approve, Dismiss, and Close did nothing.
+  return createPortal(
     <DialogComponent
       id="aico-ticket-codebuddy"
       cssClass="tcb-dialog"
@@ -288,9 +311,10 @@ export default function TicketCodeBuddyDialog({
               )}
             </div>
           ) : null}
-          {phase !== "done" ? <button type="button" className="tcb-btn" onClick={onClose}>Close</button> : null}
+          {phase !== "done" ? <button type="button" className="tcb-btn" disabled={phase === "saving"} onClick={onClose}>Close</button> : null}
         </div>
       </div>
-    </DialogComponent>
+    </DialogComponent>,
+    document.body,
   );
 }
