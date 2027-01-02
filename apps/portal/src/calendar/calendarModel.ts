@@ -33,9 +33,12 @@ export interface CalendarEvent {
   EndTime: Date;
   IsAllDay: boolean;
   AssigneeKey: string;
+  Assignee: string;
   TicketId: string;
+  DueDate: string;
   Priority: Ticket["Priority"];
   Status: Ticket["Status"];
+  Labels: string[];
 }
 
 export function assigneeKey(ticket: Ticket): string {
@@ -56,9 +59,12 @@ export function ticketsToEvents(tickets: Ticket[]): CalendarEvent[] {
         EndTime: at,
         IsAllDay: true,
         AssigneeKey: assigneeKey(t),
+        Assignee: t.AssigneeName || "Unassigned",
         TicketId: t.Id,
+        DueDate: t.DueDate,
         Priority: t.Priority,
         Status: t.Status,
+        Labels: t.Labels || [],
       };
     });
 }

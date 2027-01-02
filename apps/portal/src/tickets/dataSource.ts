@@ -34,14 +34,18 @@ export interface TicketDetail {
 }
 
 export interface TicketPatch {
+  Title?: string;
   Status?: Ticket["Status"];
   Priority?: TicketPriority;
   AssigneeName?: string;
   DueDate?: string;
+  Labels?: string[];
+  State?: "open" | "closed";
 }
 
 /** Abstraction over GitHub Issues/Projects or an in-memory store. */
 export interface TicketsDataSource {
+  writesEnabled?: boolean;
   listTickets(): Promise<Ticket[]>;
   updateTicket(ticket: Ticket, options?: { includeAssignment?: boolean }): Promise<Ticket>;
   createTicket?(ticket: Ticket): Promise<Ticket>;
@@ -53,6 +57,7 @@ export interface TicketsDataSource {
 
 /** In-memory store used when no API URL is configured. */
 export class InMemoryTicketsDataSource implements TicketsDataSource {
+  writesEnabled = true;
   private tickets: Ticket[];
 
   constructor(seed: Ticket[] = []) {
@@ -77,6 +82,10 @@ export class InMemoryTicketsDataSource implements TicketsDataSource {
   }
 
   async patchTicket(ticket: Ticket, patch: TicketPatch): Promise<Ticket> {
+    if (patch.State === "closed") {
+      this.tickets = this.tickets.filter((t) => t.Id !== ticket.Id);
+      return { ...ticket, ...patch };
+    }
     return this.updateTicket({ ...ticket, ...patch });
   }
 
