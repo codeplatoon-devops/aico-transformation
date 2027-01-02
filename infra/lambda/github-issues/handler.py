@@ -688,6 +688,30 @@ def _invalidate() -> None:
     _cache["etag"] = None
 
 
+def _parse_labels(value: object) -> list[str]:
+    if not isinstance(value, list):
+        raise GitHubError(400, "labels must be a list of strings.")
+    if len(value) > 20:
+        raise GitHubError(400, "At most 20 labels are allowed.")
+    out: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, str):
+            raise GitHubError(400, "Each label must be a string.")
+        cleaned = item.strip()
+        if not cleaned:
+            continue
+        if len(cleaned) > 50 or any(ord(ch) < 32 for ch in cleaned):
+            raise GitHubError(400, "Each label must be 1-50 printable characters.")
+        if cleaned in STATUS_BY_LABEL or cleaned in TYPE_BY_LABEL:
+            continue
+        key = cleaned.lower()
+        if key not in seen:
+            seen.add(key)
+            out.append(cleaned)
+    return out
+
+
 def create_issue(token: str, body: dict) -> dict:
     title = body.get("title")
     text = body.get("body", "")
@@ -707,9 +731,13 @@ def create_issue(token: str, body: dict) -> dict:
     status = body.get("status", "Triage")
     if status not in STATUS_LABELS:
         raise GitHubError(400, "status must be Triage, To Do, In Progress, Review, or Done.")
+    priority = body.get("priority", "Medium")
+    if priority not in ("High", "Medium", "Low"):
+        raise GitHubError(400, "priority must be High, Medium, or Low.")
     assignee = _parse_assignee(body.get("assignee")) if "assignee" in body else ""
     due = _parse_due(body.get("dueDate")) if "dueDate" in body else None
-    labels = [TYPE_LABELS[kind], STATUS_LABELS[status]]
+    extra_labels = _parse_labels(body.get("labels")) if "labels" in body else []
+    labels = [TYPE_LABELS[kind], STATUS_LABELS[status], *extra_labels]
     _ensure_label(token, STATUS_LABELS[status])
     payload: dict[str, Any] = {"title": title.strip(), "body": text, "labels": labels}
     if assignee:
@@ -717,9 +745,9 @@ def create_issue(token: str, body: dict) -> dict:
     _, created, _ = _github("POST", f"/repos/{REPO}/issues", token, payload)
     if not isinstance(created, dict):
         raise GitHubError(502, "GitHub did not return the created issue.")
-    _sync_project_item(token, created, status, "Medium", True, due)
+    _sync_project_item(token, created, status, priority, True, due)
     mapped = map_issue(created)
-    mapped["priority"] = "Medium"
+    mapped["priority"] = priority
     if due:
         mapped["dueDate"] = due
     _invalidate()
@@ -739,6 +767,12 @@ def update_issue(token: str, number: int, body: dict) -> dict:
         priority = body.get("priority")
         if priority not in ("High", "Medium", "Low"):
             raise GitHubError(400, "priority must be High, Medium, or Low.")
+    custom_labels = _parse_labels(body.get("labels")) if "labels" in body else None
+    state = None
+    if "state" in body:
+        state = body.get("state")
+        if state not in ("open", "closed"):
+            raise GitHubError(400, "state must be open or closed.")
     _, current, _ = _github("GET", f"/repos/{REPO}/issues/{number}", token)
     if not isinstance(current, dict) or "pull_request" in current:
         raise GitHubError(404, "Issue not found.")
@@ -775,11 +809,17 @@ def update_issue(token: str, number: int, body: dict) -> dict:
         kept = [name for name in base if name not in TYPE_BY_LABEL]
         kept.append(TYPE_LABELS[kind])
         patch["labels"] = kept
+    if custom_labels is not None:
+        base = patch.get("labels", labels)
+        managed = [name for name in base if name in STATUS_BY_LABEL or name in TYPE_BY_LABEL]
+        patch["labels"] = [*managed, *custom_labels]
     if "assignee" in body:
         assignee = _parse_assignee(body.get("assignee"))
         patch["assignees"] = [assignee] if assignee else []
+    if state is not None:
+        patch["state"] = state
     if not patch and due is None and priority is None:
-        raise GitHubError(400, "Provide status, title, body, type, assignee, priority, or dueDate.")
+        raise GitHubError(400, "Provide status, title, body, type, assignee, priority, dueDate, labels, or state.")
     if patch:
         _, updated, _ = _github("PATCH", f"/repos/{REPO}/issues/{number}", token, patch)
         if not isinstance(updated, dict):
