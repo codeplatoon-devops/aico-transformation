@@ -5,6 +5,7 @@ Routes (Cognito JWT at API Gateway):
   GET   /assignees
   POST  /issues
   GET   /issues/{number}
+  POST  /issues/{number}/comments
   PATCH /issues/{number}
 
 The GitHub token is read from Secrets Manager. Reads of the public repository
@@ -932,6 +933,30 @@ def get_issue_detail(token: str | None, number: int) -> dict:
     return mapped
 
 
+
+def add_issue_comment(token: str, number: int, body: dict) -> dict:
+    text = body.get("body")
+    if not isinstance(text, str) or not text.strip():
+        raise GitHubError(400, "body is required.")
+    if len(text) > 8000:
+        raise GitHubError(400, "body exceeds 8000 characters.")
+    _, issue, _ = _github("GET", f"/repos/{REPO}/issues/{number}", token)
+    if not isinstance(issue, dict) or "pull_request" in issue:
+        raise GitHubError(404, "Issue not found.")
+    _, created, _ = _github("POST", f"/repos/{REPO}/issues/{number}/comments", token, {"body": text})
+    if not isinstance(created, dict):
+        raise GitHubError(502, "GitHub did not return the created comment.")
+    _invalidate()
+    return _comment_view(created)
+
+
+def _comment_path(path: str) -> int | None:
+    match = re.fullmatch(r"/issues/(\d+)/comments", path.rstrip("/") or "/")
+    if not match:
+        return None
+    return int(match.group(1))
+
+
 def _issue_number(path: str) -> int | None:
     match = re.fullmatch(r"/issues/(\d+)", path.rstrip("/") or "/")
     if not match:
@@ -984,6 +1009,18 @@ def handler(event, context):
             except (ValueError, json.JSONDecodeError):
                 return _json(400, {"error": "Invalid JSON body."}, origin)
             return _json(201, {"issue": create_issue(token, body)}, origin)
+
+        comment_number = _comment_path(path)
+        if method == "POST" and comment_number is not None:
+            if not token:
+                return _json(503, {"error": "GitHub writes need a token in Secrets Manager (aico-transformation/github-token)."}, origin)
+            try:
+                body = _parse_body(event)
+            except OverflowError:
+                return _json(413, {"error": "Request body too large."}, origin)
+            except (ValueError, json.JSONDecodeError):
+                return _json(400, {"error": "Invalid JSON body."}, origin)
+            return _json(201, {"comment": add_issue_comment(token, comment_number, body)}, origin)
 
         number = _issue_number(path)
         if method == "GET" and number is not None:
