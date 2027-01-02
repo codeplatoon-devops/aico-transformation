@@ -3,7 +3,8 @@ export type StaffAuthView =
   | "newPassword"
   | "confirmSignUp"
   | "forgotPassword"
-  | "resetPassword";
+  | "resetPassword"
+  | "resetSuccess";
 
 /** Maps Amplify Auth `signIn` next step to a staff UI view. */
 export function viewAfterSignInStep(signInStep: string): StaffAuthView | "unsupported" {

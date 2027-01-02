@@ -1,0 +1,63 @@
+.staff-password-field.e-input-group {
+  display: flex;
+  align-items: center;
+}
+
+.staff-password-field .e-append-template {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0 4px;
+}
+
+.staff-password-field .e-textbox {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.e-input-group.staff-password-field button.e-btn.staff-password-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  min-width: 40px;
+  height: 36px;
+  min-height: 36px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #374151;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.e-input-group.staff-password-field button.e-btn.staff-password-toggle:hover {
+  background: #e5e7eb;
+  color: #111827;
+}
+
+.e-input-group.staff-password-field button.e-btn.staff-password-toggle:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: -2px;
+}
+
+body.e-dark-mode .e-input-group.staff-password-field button.e-btn.staff-password-toggle {
+  background: transparent;
+  color: #d1d5db;
+}
+
+body.e-dark-mode .e-input-group.staff-password-field button.e-btn.staff-password-toggle:hover {
+  background: #374151;
+  color: #ffffff;
+}
+
+body.e-dark-mode .e-input-group.staff-password-field button.e-btn.staff-password-toggle:focus-visible {
+  outline-color: #60a5fa;
+}
+
+.staff-password-field input::-ms-reveal,
+.staff-password-field input::-ms-clear {
+  display: none;
+}
