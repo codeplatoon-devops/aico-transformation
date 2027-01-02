@@ -18,7 +18,6 @@ import {
   Resize,
   Print,
   ExcelExport,
-  ICalendarExport,
 } from "@syncfusion/ej2-react-schedule";
 import type {
   ActionEventArgs,
@@ -52,6 +51,7 @@ import {
   addSchedulerToolbarActions,
   customLabelsOnly,
 } from "./schedulerConfig";
+import { downloadICalendar } from "./calendarExport";
 import TicketCalendarEditor, { type TicketEditorRequest } from "./TicketCalendarEditor";
 import "./TicketCalendar.css";
 
@@ -273,12 +273,19 @@ export default function TicketCalendar({
           scheduleRef.current?.print();
         },
         onExportIcs: () => {
-          scheduleRef.current?.exportToICalendar("aico-ticket-schedule");
+          downloadICalendar("aico-ticket-schedule", ticketsToEvents(ticketsRef.current).map((ev) => ({
+            Id: ev.Id,
+            Subject: ev.Subject,
+            StartTime: ev.StartTime,
+            EndTime: ev.EndTime,
+            IsAllDay: true,
+            DateKey: ev.DueDate,
+          })));
           setMessage("Exported ticket calendar to ICS.");
         },
         onExportExcel: () => {
           scheduleRef.current?.exportToExcel({
-            fileName: "aico-ticket-schedule.xlsx",
+            fileName: "aico-ticket-schedule",
             fields: ["TicketId", "Subject", "Status", "Priority", "Assignee", "DueDate", "StartTime", "EndTime"],
           });
           setMessage("Exported ticket calendar to Excel.");
@@ -700,7 +707,6 @@ export default function TicketCalendar({
                 Resize,
                 Print,
                 ExcelExport,
-                ICalendarExport,
               ]}
             />
           </ScheduleComponent>
