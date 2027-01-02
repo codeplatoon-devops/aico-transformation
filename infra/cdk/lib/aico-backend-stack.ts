@@ -195,9 +195,29 @@ export class AicoBackendStack extends cdk.Stack {
         GITHUB_REPOSITORY: "codeplatoon-devops/aico-transformation",
         GITHUB_TOKEN_SECRET_ID: githubToken.secretName,
       },
-      code: lambda.Code.fromAsset(join(repoRoot, "infra/lambda/github-issues")),
+      code: lambda.Code.fromAsset(join(repoRoot, "infra/lambda/github-issues"), {
+        // Bundle cryptography (RS256 signing for the Sheets reader) for the function's x86_64 runtime.
+        bundling: {
+          image: lambda.Runtime.PYTHON_3_12.bundlingImage,
+          platform: "linux/amd64",
+          command: [
+            "bash",
+            "-c",
+            "pip install -r requirements.txt -t /asset-output/vendor && cp -au . /asset-output && rm -rf /asset-output/vendor/vendor",
+          ],
+        },
+        exclude: ["vendor", "__pycache__", "*.pyc"],
+      }),
     });
     githubToken.grantRead(issuesFn);
+    // Created outside CDK; import by name so the stored key is never managed or replaced here.
+    const sheetsReader = secretsmanager.Secret.fromSecretNameV2(
+      this,
+      "GoogleSheetsReader",
+      "aico-transformation/google-sheets-reader",
+    );
+    sheetsReader.grantRead(issuesFn);
+    issuesFn.addEnvironment("SHEETS_READER_SECRET_ID", "aico-transformation/google-sheets-reader");
 
     const issuesIntegration = new HttpLambdaIntegration("GitHubIssuesIntegration", issuesFn);
     for (const route of [
@@ -205,6 +225,7 @@ export class AicoBackendStack extends cdk.Stack {
       { path: "/assignees", methods: [HttpMethod.GET] },
       { path: "/issues/{number}", methods: [HttpMethod.GET, HttpMethod.PATCH] },
       { path: "/issues/{number}/comments", methods: [HttpMethod.POST] },
+      { path: "/schedule/instructors", methods: [HttpMethod.GET] },
     ]) {
       httpApi.addRoutes({
         path: route.path,

@@ -7,6 +7,7 @@ Routes (Cognito JWT at API Gateway):
   GET   /issues/{number}
   POST  /issues/{number}/comments
   PATCH /issues/{number}
+  GET   /schedule/instructors
 
 The GitHub token is read from Secrets Manager. Reads of the public repository
 fall back to unauthenticated GitHub requests when the secret is missing or is
@@ -17,12 +18,16 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
 import time
 import traceback
 import urllib.error
 import urllib.request
 from datetime import date as date_cls
 from typing import Any
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import instructor_schedule  # cohort instructor schedule (#74)
 
 REPO = os.environ.get("GITHUB_REPOSITORY", "codeplatoon-devops/aico-transformation")
 SECRET_ID = os.environ.get("GITHUB_TOKEN_SECRET_ID", "aico-transformation/github-token")
@@ -977,6 +982,11 @@ def handler(event, context):
             return _json(401, {"error": "Unauthorized — staff sign-in required."}, origin)
 
         path = _path(event).rstrip("/") or "/"
+        path_only = path
+        if method == "GET" and path_only == "/schedule/instructors":
+            status, body = instructor_schedule.instructors_response(event.get("queryStringParameters"))
+            return _json(status, body, origin)
+
         token = _secret_token()
 
         if method == "GET" and path == "/assignees":

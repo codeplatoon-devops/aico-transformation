@@ -1,0 +1,48 @@
+.cs-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cs-head h2 {
+  margin: 0;
+  font-size: 18px;
+  color: var(--ux-text);
+}
+.cs-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--ux-text-muted, var(--ux-text));
+}
+.cs-message {
+  border: 1px solid var(--ux-border);
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--ux-surface);
+  color: var(--ux-text);
+}
+.cs-message p {
+  margin: 0 0 8px;
+}
+.cs-btn {
+  font: inherit;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--ux-border);
+  background: var(--ux-surface);
+  color: var(--ux-text);
+  cursor: pointer;
+}
+.cs-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ux-text);
+}
+.cs-event {
+  height: 100%;
+  overflow: hidden;
+  padding: 1px 4px;
+  font-size: 12px;
+}
+.cs-event-text {
+  white-space: nowrap;
+}
