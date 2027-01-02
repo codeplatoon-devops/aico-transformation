@@ -1,0 +1,172 @@
+.tc-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .tc-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.tc-undated {
+  background: var(--ux-surface);
+  border: 1px solid var(--ux-border);
+  border-radius: 12px;
+  padding: 12px;
+  color: var(--ux-text);
+  max-height: 760px;
+  overflow: auto;
+}
+
+.tc-undated h3 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.tc-hint,
+.tc-empty {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--ux-text-muted);
+}
+
+.tc-undated-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tc-undated-item {
+  border: 1px solid var(--ux-border);
+  border-radius: 8px;
+  padding: 8px;
+  background: var(--ux-surface-subtle);
+  cursor: grab;
+}
+
+.tc-undated-open {
+  display: block;
+  width: 100%;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--ux-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tc-undated-id {
+  font-weight: 600;
+  color: var(--ux-text-secondary);
+}
+
+.tc-undated-schedule {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.tc-undated-schedule input {
+  min-width: 0;
+  flex: 1;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ux-text);
+  background: var(--ux-surface);
+  border: 1px solid var(--ux-border);
+  border-radius: 6px;
+  padding: 2px 4px;
+}
+
+.tc-btn {
+  font: inherit;
+  font-size: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--ux-solid);
+  background: var(--ux-solid);
+  color: #ffffff;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.tc-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tc-undated-open:focus-visible,
+.tc-btn:focus-visible,
+.tc-view-switch button:focus-visible {
+  outline: 2px solid var(--ux-focus);
+  outline-offset: 2px;
+}
+
+.tc-main {
+  min-width: 0;
+}
+
+.tc-status {
+  min-height: 18px;
+  margin: 0 0 6px;
+  font-size: 13px;
+  color: var(--ux-text-secondary);
+}
+
+.tc-event {
+  height: 100%;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 18px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: #ffffff;
+  border-left: 3px solid rgba(255, 255, 255, 0.7);
+}
+
+.tc-ev-high { background: #b91c1c; }
+.tc-ev-medium { background: #4338ca; }
+.tc-ev-low { background: #0f766e; }
+
+.tc-event-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tc-view-switch {
+  display: inline-flex;
+  border: 1px solid var(--ux-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.tc-view-switch button {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 14px;
+  border: 0;
+  background: var(--ux-surface);
+  color: var(--ux-text);
+  cursor: pointer;
+}
+
+.tc-view-switch button[aria-pressed="true"] {
+  background: var(--ux-solid);
+  color: #ffffff;
+}
+
+/* Scheduler chrome follows the portal theme tokens in both modes. */
+.tc-schedule .e-schedule {
+  border-color: var(--ux-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
