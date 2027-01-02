@@ -5,7 +5,7 @@
 ## MVP
 
 1. **CodeBuddy harness** (Julius Bautista’s; integrated from a separate private repo) — M2.
-2. **Ticket tracker** — GitHub Issues + GitHub Project as source of truth; portal Kanban as the view — M1 in progress.
+2. **Ticket tracker** — GitHub Issues + GitHub Project as source of truth; portal Kanban as the view. Create and update tickets, assign a GitHub user, set a Project due date, and move cards across columns.
 
 See [docs/vision.md](docs/vision.md) and [docs/ideas-backlog.md](docs/ideas-backlog.md).
 
@@ -26,7 +26,7 @@ cp apps/portal/.env.example apps/portal/.env
 npm run dev:portal
 ```
 
-Open the URL Vite prints (usually `http://localhost:5173`). The Kanban board starts **empty** until [issue #9](https://github.com/codeplatoon-devops/aico-transformation/issues/9) connects GitHub Issues + Project.
+Open the URL Vite prints (usually `http://localhost:5173`). After staff sign-in, the board loads open GitHub Issues. The editor can set one GitHub assignee and the Project **Due** date.
 
 ## Checks
 

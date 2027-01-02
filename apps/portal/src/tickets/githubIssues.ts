@@ -13,6 +13,7 @@ export interface GitHubIssueDto {
   priority: TicketPriority;
   assignee: string;
   assigneeInitials: string;
+  dueDate?: string;
   url: string;
 }
 
@@ -32,7 +33,7 @@ export function issueToTicket(issue: GitHubIssueDto): Ticket {
     Priority: issue.priority,
     Assignee: assignee ? issue.assigneeInitials || assignee.slice(0, 2).toUpperCase() : "UA",
     AssigneeName: assignee || "Unassigned",
-    DueDate: "",
+    DueDate: issue.dueDate || "",
     GitHubIssue: issue.number,
     Body: issue.body || "",
     Url: issue.url,
@@ -76,6 +77,12 @@ export class GitHubTicketsDataSource implements TicketsDataSource {
     return res;
   }
 
+  private assignmentPayload(ticket: Ticket): { assignee: string; dueDate: string } {
+    const name = (ticket.AssigneeName || "").trim();
+    const assignee = !name || name.toLowerCase() === "unassigned" ? "" : name;
+    return { assignee, dueDate: ticket.DueDate || "" };
+  }
+
   async listTickets(): Promise<Ticket[]> {
     const res = await this.request("/issues");
     const payload = (await res.json()) as IssuesListResponse;
@@ -91,26 +98,31 @@ export class GitHubTicketsDataSource implements TicketsDataSource {
         body: ticket.Body || "",
         type: ticket.Type,
         status: ticket.Status || "Triage",
+        ...this.assignmentPayload(ticket),
       }),
     });
     const payload = (await res.json()) as { issue: GitHubIssueDto };
     return issueToTicket(payload.issue);
   }
 
-  async updateTicket(ticket: Ticket): Promise<Ticket> {
+  async updateTicket(ticket: Ticket, options?: { includeAssignment?: boolean }): Promise<Ticket> {
     if (!ticket.GitHubIssue) {
       throw new Error("This ticket is not linked to a GitHub issue.");
     }
+    const payload: Record<string, string> = {
+      status: ticket.Status,
+      title: ticket.Title,
+      body: ticket.Body ?? "",
+    };
+    if (options?.includeAssignment) {
+      Object.assign(payload, this.assignmentPayload(ticket));
+    }
     const res = await this.request("/issues/" + ticket.GitHubIssue, {
       method: "PATCH",
-      body: JSON.stringify({
-        status: ticket.Status,
-        title: ticket.Title,
-        body: ticket.Body ?? "",
-      }),
+      body: JSON.stringify(payload),
     });
-    const payload = (await res.json()) as { issue: GitHubIssueDto };
-    return issueToTicket(payload.issue);
+    const parsed = (await res.json()) as { issue: GitHubIssueDto };
+    return issueToTicket(parsed.issue);
   }
 }
 

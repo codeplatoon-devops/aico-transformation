@@ -1,13 +1,13 @@
 import type { Ticket } from "./types";
 
-/** Abstraction over GitHub Issues/Projects (#9) or an in-memory store (empty by default). */
+/** Abstraction over GitHub Issues/Projects or an in-memory store. */
 export interface TicketsDataSource {
   listTickets(): Promise<Ticket[]>;
-  updateTicket(ticket: Ticket): Promise<Ticket>;
+  updateTicket(ticket: Ticket, options?: { includeAssignment?: boolean }): Promise<Ticket>;
   createTicket?(ticket: Ticket): Promise<Ticket>;
 }
 
-/** In-memory store for local drag-and-drop until GitHub sync lands (#9). */
+/** In-memory store used when no API URL is configured. */
 export class InMemoryTicketsDataSource implements TicketsDataSource {
   private tickets: Ticket[];
 

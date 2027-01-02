@@ -570,6 +570,10 @@
   font-size: 14px;
 }
 
+.tk-modal input[type="date"] {
+  color-scheme: light dark;
+}
+
 .tk-note-editor label {
   display: block;
   margin-bottom: 8px;

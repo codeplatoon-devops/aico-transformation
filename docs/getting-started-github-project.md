@@ -40,19 +40,14 @@ Run the **Sync labels** workflow once (Actions → Sync labels → Run workflow)
 - **Type:** `type:epic`, `type:story`, `type:task`, `type:bug`, `type:chore`
 - **Workflow:** `parked`, `agent-ready`, `blocked`, `duplicate`, `needs-info`
 
-## 6. Next integration step (M1 → M2)
+## 6. Portal wiring (Project 12)
 
-The portal Kanban starts **empty** until issue **#9** connects GitHub. To wire Issues + Project:
-
-1. Create a GitHub App or OAuth flow with `read:project` / `project` and `repo` scopes (decision deferred; document in a ticket).
-2. Implement `GitHubTicketsDataSource` in `apps/portal/src/tickets/` implementing `TicketsDataSource`.
-3. Map Issue labels → ticket **Type**, Project **Status** → column, **Due** → due date, assignees → card display.
-
-Until then, staff can manage truth in GitHub Projects while using the portal demo board for UX review.
-## Portal wiring (Project 12)
-
-The portal backend reads org Project **12** (`AICO Transformation`) over GraphQL with the stored fine-grained token (`Organization permissions → Projects: Read and write`).
+The portal backend reads and writes org Project **12** (`AICO Transformation`) over GraphQL with the stored fine-grained token (`Organization permissions → Projects: Read and write`, plus Issues read/write).
 
 - **Priority.** The Project **Priority** field is the source of truth when it is set to `High`, `Medium`, or `Low`. If the field is empty, the portal falls back to a `priority:*` label, then to `Medium`. Cards and the priority filter use this value.
-- **Status.** Issue **status labels** (`status:triage`, `status:to-do`, `status:in-progress`, `status:review`, `status:done`) remain the source of truth for Kanban columns. Moving a card updates the label and, when the issue is on the Project, also sets the Project **Status** field to the same column. A Project Status that differs from the label does not move the card.
+- **Status.** Issue **status labels** (`status:triage`, `status:to-do`, `status:in-progress`, `status:review`, `status:done`) remain the source of truth for Kanban columns. Moving a card updates the label and, when the issue is on the Project, also sets the Project **Status** field to the same column. A status-only move does not change assignee or due date. A Project Status that differs from the label does not move the card.
+- **Due.** The Project **Due** date field is the source of truth. The ticket editor sets or clears it. Cards show the date and mark overdue dates. Dragging a card does not clear Due.
+- **Assignee.** GitHub issue assignees are the source of truth. The editor sets one username or clears assignees. Cards show initials. Dragging a card does not change assignees.
 - **New tickets.** Creating a ticket in the portal adds the issue to Project 12 and sets Project Status to the starting column and Priority to `Medium`.
+
+Sub-issue / parent linking is not in the portal yet. Use GitHub’s sub-issue controls for hierarchy.

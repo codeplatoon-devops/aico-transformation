@@ -57,6 +57,7 @@ class GitHubIssuesTests(unittest.TestCase):
         self.assertEqual(mapped["status"], "Review")
         self.assertEqual(mapped["type"], "Story")
         self.assertEqual(mapped["assignee"], "Bigessfour")
+        self.assertEqual(mapped["dueDate"], "")
         self.assertEqual(mapped["number"], 9)
         unlabeled = handler.map_issue({**ISSUE, "labels": [{"name": "type:task"}]})
         self.assertEqual(unlabeled["status"], "Triage")
@@ -146,6 +147,102 @@ class GitHubIssuesTests(unittest.TestCase):
             res = handler.handler(event("PATCH", "/issues/9", {"status": "Later"}), None)
         self.assertEqual(res["statusCode"], 400)
         self.assertEqual(res["headers"]["Access-Control-Allow-Origin"], ORIGIN)
+
+    def test_create_sends_assignee_and_due_date(self):
+        posted = {}
+        synced = {}
+
+        def fake_github(method, path, token, body=None, etag=None):
+            if method == "GET" and "/labels/" in path:
+                return 200, {"name": "status:triage"}, {}
+            if method == "POST" and path.endswith("/issues"):
+                posted.update(body)
+                return 201, {**ISSUE, "number": 32, "title": body["title"], "assignees": [{"login": "Bigessfour"}], "labels": [{"name": n} for n in body["labels"]]}, {}
+            raise AssertionError((method, path))
+
+        def fake_sync(token, issue, status, priority, add, due=None):
+            synced.update(status=status, due=due, number=issue.get("number"))
+
+        with mock.patch.object(handler, "_secret_token", return_value="token"), mock.patch.object(
+            handler, "_github", side_effect=fake_github
+        ), mock.patch.object(handler, "_sync_project_item", side_effect=fake_sync):
+            res = handler.handler(
+                event("POST", "/issues", {"title": "With owner", "body": "", "type": "Task", "assignee": "Bigessfour", "dueDate": "2026-04-01"}),
+                None,
+            )
+        self.assertEqual(res["statusCode"], 201)
+        self.assertEqual(posted["assignees"], ["Bigessfour"])
+        self.assertEqual(synced["due"], "2026-04-01")
+        issue = json.loads(res["body"])["issue"]
+        self.assertEqual(issue["assignee"], "Bigessfour")
+        self.assertEqual(issue["dueDate"], "2026-04-01")
+
+    def test_patch_can_set_assignee_and_clear_due_without_other_fields(self):
+        patched = {}
+        synced = {}
+
+        def fake_github(method, path, token, body=None, etag=None):
+            if method == "GET" and path.endswith("/issues/9"):
+                return 200, ISSUE, {}
+            if method == "PATCH":
+                patched.update(body)
+                return 200, {**ISSUE, "assignees": []}, {}
+            raise AssertionError((method, path))
+
+        def fake_sync(token, issue, status, priority, add, due=None):
+            synced.update(due=due, status=status)
+
+        with mock.patch.object(handler, "_secret_token", return_value="token"), mock.patch.object(
+            handler, "_github", side_effect=fake_github
+        ), mock.patch.object(handler, "_sync_project_item", side_effect=fake_sync):
+            res = handler.handler(event("PATCH", "/issues/9", {"assignee": "", "dueDate": ""}), None)
+        self.assertEqual(res["statusCode"], 200)
+        self.assertEqual(patched["assignees"], [])
+        self.assertEqual(synced["due"], "")
+        self.assertEqual(json.loads(res["body"])["issue"]["dueDate"], "")
+
+    def test_invalid_assignee_and_due_date_are_400(self):
+        with mock.patch.object(handler, "_secret_token", return_value="token"):
+            assignee = handler.handler(event("PATCH", "/issues/9", {"assignee": "not a user"}), None)
+            due = handler.handler(event("PATCH", "/issues/9", {"dueDate": "04/01/2026"}), None)
+        self.assertEqual(assignee["statusCode"], 400)
+        self.assertEqual(due["statusCode"], 400)
+
+    def test_project_due_overrides_empty_issue_date(self):
+        issues = [handler.map_issue(ISSUE)]
+        with mock.patch.object(
+            handler,
+            "_project_items",
+            return_value={9: {"itemId": "I", "priority": "High", "status": "Review", "due": "2026-05-02"}},
+        ):
+            out = handler._apply_project_fields("token", issues)
+        self.assertEqual(out[0]["dueDate"], "2026-05-02")
+        self.assertEqual(out[0]["priority"], "High")
+        self.assertEqual(out[0]["projectStatus"], "Review")
+
+    def test_index_fields_keeps_due_date_field(self):
+        fields = handler._index_fields(
+            [
+                {"id": "S", "name": "Status", "options": [{"id": "o1", "name": "Triage"}]},
+                {"id": "D", "name": "Due", "dataType": "DATE"},
+                {"id": "T", "name": "Source", "dataType": "TEXT"},
+            ]
+        )
+        self.assertEqual(fields["Due"]["id"], "D")
+        self.assertNotIn("Source", fields)
+        row = handler._item_values(
+            {
+                "id": "ITEM",
+                "fieldValues": {
+                    "nodes": [
+                        {"name": "High", "field": {"name": "Priority"}},
+                        {"date": "2026-06-15T00:00:00Z", "field": {"name": "Due"}},
+                    ]
+                },
+            }
+        )
+        self.assertEqual(row["priority"], "High")
+        self.assertEqual(row["due"], "2026-06-15")
 
 
 if __name__ == "__main__":
