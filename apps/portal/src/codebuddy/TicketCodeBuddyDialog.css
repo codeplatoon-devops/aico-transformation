@@ -130,3 +130,29 @@
   display: flex;
   justify-content: flex-end;
 }
+
+.tcb-footer {
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.tcb-footer .tcb-actions {
+  margin-top: 0;
+  margin-right: auto;
+}
+
+.tcb-assist {
+  min-height: 180px;
+}
+
+.tcb-footer {
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.tcb-footer .tcb-actions {
+  margin-top: 0;
+  margin-right: auto;
+}

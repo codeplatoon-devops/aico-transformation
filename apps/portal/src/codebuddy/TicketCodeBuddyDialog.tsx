@@ -260,6 +260,15 @@ export default function TicketCodeBuddyDialog({
                 {error}
               </p>
             ) : null}
+          </section>
+        ) : null}
+        {error && (!proposal || dismissed) ? (
+          <p className="tcb-error" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="tcb-footer">
+          {proposal && !dismissed ? (
             <div className="tcb-actions">
               {phase === "done" ? (
                 <>
@@ -278,15 +287,8 @@ export default function TicketCodeBuddyDialog({
                 </>
               )}
             </div>
-          </section>
-        ) : null}
-        {error && (!proposal || dismissed) ? (
-          <p className="tcb-error" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <div className="tcb-footer">
-          <ButtonComponent cssClass="e-flat" content="Close" onClick={onClose} />
+          ) : null}
+          {phase !== "done" ? <ButtonComponent cssClass="e-flat" content="Close" onClick={onClose} /> : null}
         </div>
       </div>
     </DialogComponent>
