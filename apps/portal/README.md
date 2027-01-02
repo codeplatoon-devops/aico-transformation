@@ -20,5 +20,6 @@ npm run build
 
 ## CodeBuddy + staff auth
 
+- **Ticket detail.** Clicking a card opens the ticket detail: status, priority, assignee, and due date can be changed inline; the GitHub description (rendered Markdown), labels, linked issues, and newest comments are shown read-only. **✦ Ask CodeBuddy about this ticket** opens the CodeBuddy panel scoped to that ticket, marked with a **Discussing #N** chip. **Edit title / notes** keeps the editor and its AI Assist. Details come from GET /issues/{number}.
 - **Ask CodeBuddy** on the ticket detail panel calls the CDK HTTP API (`packages/codebuddy` client) with a Cognito JWT.
 - Staff sign-in UI is `features/staff-auth/` (Syncfusion Essential UI Kit Tailwind blocks + Cognito). Configure `VITE_COGNITO_*` and `VITE_CODEBUDDY_API_URL` (see [docs/hosting-aws-amplify.md](../../docs/hosting-aws-amplify.md)). Production hosting is Amplify Gen3 only (`base: /` in Vite).

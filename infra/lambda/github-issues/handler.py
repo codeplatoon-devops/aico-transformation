@@ -4,6 +4,7 @@ Routes (Cognito JWT at API Gateway):
   GET   /issues
   GET   /assignees
   POST  /issues
+  GET   /issues/{number}
   PATCH /issues/{number}
 
 The GitHub token is read from Secrets Manager. Reads of the public repository
@@ -726,6 +727,11 @@ def update_issue(token: str, number: int, body: dict) -> dict:
     if "assignee" in body:
         _parse_assignee(body.get("assignee"))
     due = _parse_due(body.get("dueDate")) if "dueDate" in body else None
+    priority = None
+    if "priority" in body:
+        priority = body.get("priority")
+        if priority not in ("High", "Medium", "Low"):
+            raise GitHubError(400, "priority must be High, Medium, or Low.")
     _, current, _ = _github("GET", f"/repos/{REPO}/issues/{number}", token)
     if not isinstance(current, dict) or "pull_request" in current:
         raise GitHubError(404, "Issue not found.")
@@ -765,20 +771,20 @@ def update_issue(token: str, number: int, body: dict) -> dict:
     if "assignee" in body:
         assignee = _parse_assignee(body.get("assignee"))
         patch["assignees"] = [assignee] if assignee else []
-    if not patch and due is None:
-        raise GitHubError(400, "Provide status, title, body, type, assignee, or dueDate.")
+    if not patch and due is None and priority is None:
+        raise GitHubError(400, "Provide status, title, body, type, assignee, priority, or dueDate.")
     if patch:
         _, updated, _ = _github("PATCH", f"/repos/{REPO}/issues/{number}", token, patch)
         if not isinstance(updated, dict):
             raise GitHubError(502, "GitHub did not return the updated issue.")
     else:
         updated = current
-    if "status" in body or due is not None:
+    if "status" in body or due is not None or priority is not None:
         _sync_project_item(
             token,
             updated,
             body.get("status") if "status" in body else None,
-            None,
+            priority,
             True,
             due,
         )
@@ -793,7 +799,136 @@ def update_issue(token: str, number: int, body: dict) -> dict:
         print("github-issues project priority read failed", type(err).__name__)
     if due is not None:
         mapped["dueDate"] = due
+    if priority is not None:
+        mapped["priority"] = priority
     _invalidate()
+    return mapped
+
+
+
+DETAIL_COMMENTS = 5
+DETAIL_LINKS = 12
+_ISSUE_REF = re.compile(r"(?<![\w/])#(\d+)\b")
+_ISSUE_URL_REF = re.compile(r"github\.com/" + re.escape(REPO) + r"/issues/(\d+)", re.IGNORECASE)
+
+
+def _comment_view(comment: dict) -> dict:
+    user = comment.get("user") if isinstance(comment.get("user"), dict) else {}
+    return {
+        "id": comment.get("id"),
+        "author": user.get("login") or "ghost",
+        "body": comment.get("body") or "",
+        "createdAt": comment.get("created_at") or "",
+        "updatedAt": comment.get("updated_at") or "",
+        "url": comment.get("html_url") or "",
+    }
+
+
+def _linked_view(node: dict, relation: str) -> dict:
+    return {
+        "number": node.get("number"),
+        "title": node.get("title") or "",
+        "state": (node.get("state") or "").lower(),
+        "url": node.get("url") or "",
+        "relation": relation,
+    }
+
+
+def _issue_links(token: str | None, number: int, texts: list[str]) -> list[dict]:
+    """Parent, sub-issues, tracked issues, and #N references. Best effort: failures return what was found."""
+    links: list[dict] = []
+    seen = {number}
+
+    def add(node: object, relation: str) -> None:
+        if not isinstance(node, dict) or not isinstance(node.get("number"), int):
+            return
+        if node["number"] in seen:
+            return
+        seen.add(node["number"])
+        links.append(_linked_view(node, relation))
+
+    owner, _, name = REPO.partition("/")
+    if token:
+        try:
+            data = _graphql(
+                token,
+                """
+                query($owner: String!, $name: String!, $number: Int!) {
+                  repository(owner: $owner, name: $name) {
+                    issue(number: $number) {
+                      parent { number title state url }
+                      subIssues(first: 20) { nodes { number title state url } }
+                      trackedIssues(first: 20) { nodes { number title state url } }
+                      trackedInIssues(first: 20) { nodes { number title state url } }
+                    }
+                  }
+                }
+                """,
+                {"owner": owner, "name": name, "number": number},
+            )
+            issue = ((data.get("repository") or {}).get("issue")) or {}
+            add(issue.get("parent"), "parent")
+            for node in ((issue.get("subIssues") or {}).get("nodes")) or []:
+                add(node, "sub-issue")
+            for node in ((issue.get("trackedIssues") or {}).get("nodes")) or []:
+                add(node, "tracked")
+            for node in ((issue.get("trackedInIssues") or {}).get("nodes")) or []:
+                add(node, "tracked in")
+        except Exception as err:
+            print("github-issues detail links failed", type(err).__name__)
+
+    refs: list[int] = []
+    for text in texts:
+        for pattern in (_ISSUE_REF, _ISSUE_URL_REF):
+            for match in pattern.finditer(text or ""):
+                ref = int(match.group(1))
+                if ref not in refs:
+                    refs.append(ref)
+    for ref in refs:
+        if len(links) >= DETAIL_LINKS:
+            break
+        if ref in seen:
+            continue
+        try:
+            _, payload, _ = _github("GET", f"/repos/{REPO}/issues/{ref}", token)
+        except GitHubError:
+            continue
+        if isinstance(payload, dict) and "pull_request" not in payload:
+            add(payload | {"url": payload.get("html_url") or ""}, "referenced")
+    return links[:DETAIL_LINKS]
+
+
+def get_issue_detail(token: str | None, number: int) -> dict:
+    _, issue, _ = _github("GET", f"/repos/{REPO}/issues/{number}", token)
+    if not isinstance(issue, dict) or "pull_request" in issue:
+        raise GitHubError(404, "Issue not found.")
+    mapped = map_issue(issue)
+    mapped = _apply_project_fields(token, [mapped])[0]
+    user = issue.get("user") if isinstance(issue.get("user"), dict) else {}
+    mapped["author"] = user.get("login") or ""
+    mapped["createdAt"] = issue.get("created_at") or ""
+    mapped["updatedAt"] = issue.get("updated_at") or ""
+    mapped["closedAt"] = issue.get("closed_at") or ""
+    mapped["commentCount"] = issue.get("comments") if isinstance(issue.get("comments"), int) else 0
+    milestone = issue.get("milestone")
+    mapped["milestone"] = milestone.get("title") if isinstance(milestone, dict) else ""
+
+    comments: list[dict] = []
+    count = mapped["commentCount"]
+    if count:
+        last_page = max(1, -(-count // 100))
+        try:
+            _, payload, _ = _github(
+                "GET", f"/repos/{REPO}/issues/{number}/comments?per_page=100&page={last_page}", token
+            )
+            if isinstance(payload, list):
+                comments = [_comment_view(c) for c in payload if isinstance(c, dict)]
+        except GitHubError as err:
+            print("github-issues detail comments failed", err.status)
+    comments.sort(key=lambda c: c.get("createdAt") or "", reverse=True)
+    mapped["comments"] = comments[:DETAIL_COMMENTS]
+    texts = [mapped.get("body") or ""] + [c.get("body") or "" for c in comments]
+    mapped["linked"] = _issue_links(token, number, texts)
     return mapped
 
 
@@ -849,6 +984,10 @@ def handler(event, context):
             except (ValueError, json.JSONDecodeError):
                 return _json(400, {"error": "Invalid JSON body."}, origin)
             return _json(201, {"issue": create_issue(token, body)}, origin)
+
+        number = _issue_number(path)
+        if method == "GET" and number is not None:
+            return _json(200, {"issue": get_issue_detail(token, number)}, origin)
 
         number = _issue_number(path)
         if method == "PATCH" and number is not None:

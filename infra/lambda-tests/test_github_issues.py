@@ -269,5 +269,40 @@ class GitHubIssuesTests(unittest.TestCase):
         self.assertEqual(row["due"], "2026-06-15")
 
 
+    def test_get_issue_detail_returns_comments_and_references(self):
+        issue = dict(ISSUE, body="Depends on #8 and #8.", comments=2, user={"login": "steve"}, created_at="2026-12-01T00:00:00Z")
+
+        def fake(method, path, token, body=None, etag=None):
+            if path == "/repos/codeplatoon-devops/aico-transformation/issues/9":
+                return 200, issue, {}
+            if path.startswith("/repos/codeplatoon-devops/aico-transformation/issues/9/comments"):
+                return 200, [
+                    {"id": 1, "user": {"login": "a"}, "body": "older", "created_at": "2026-12-02T00:00:00Z", "html_url": "u1"},
+                    {"id": 2, "user": {"login": "b"}, "body": "newer", "created_at": "2026-12-03T00:00:00Z", "html_url": "u2"},
+                ], {}
+            if path == "/repos/codeplatoon-devops/aico-transformation/issues/8":
+                return 200, {"number": 8, "title": "Epic", "state": "open", "html_url": "u8"}, {}
+            raise AssertionError(path)
+
+        with mock.patch.object(handler, "_secret_token", return_value=None),              mock.patch.object(handler, "_github", side_effect=fake):
+            res = handler.handler(event("GET", "/issues/9"), None)
+        self.assertEqual(res["statusCode"], 200)
+        detail = json.loads(res["body"])["issue"]
+        self.assertEqual([c["body"] for c in detail["comments"]], ["newer", "older"])
+        self.assertEqual(detail["commentCount"], 2)
+        self.assertEqual(detail["author"], "steve")
+        self.assertEqual([(l["number"], l["relation"]) for l in detail["linked"]], [(8, "referenced")])
+
+    def test_patch_priority_syncs_project_field(self):
+        with mock.patch.object(handler, "_secret_token", return_value="token"),              mock.patch.object(handler, "_github", return_value=(200, dict(ISSUE), {})),              mock.patch.object(handler, "_sync_project_item") as sync,              mock.patch.object(handler, "_project_items", return_value={}):
+            res = handler.handler(event("PATCH", "/issues/9", {"priority": "High"}), None)
+            bad = handler.handler(event("PATCH", "/issues/9", {"priority": "Urgent"}), None)
+        self.assertEqual(res["statusCode"], 200)
+        self.assertEqual(json.loads(res["body"])["issue"]["priority"], "High")
+        self.assertEqual(sync.call_args.args[3], "High")
+        self.assertEqual(bad["statusCode"], 400)
+
+
+
 if __name__ == "__main__":
     unittest.main()

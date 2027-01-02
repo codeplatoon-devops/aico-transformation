@@ -445,3 +445,20 @@ body.e-dark-mode #aico-codebuddy-assist .e-assist-suggestion:hover {
   font-size: 16px;
   line-height: 22px;
 }
+
+.cb-discussing-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.cb-discussing-clear {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+  padding: 0 2px;
+}

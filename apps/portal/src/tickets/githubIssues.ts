@@ -1,5 +1,5 @@
 import { codebuddyApiBaseUrl } from "../config/staffEnv";
-import type { TicketsDataSource } from "./dataSource";
+import type { TicketDetail, TicketPatch, TicketsDataSource } from "./dataSource";
 import { InMemoryTicketsDataSource } from "./dataSource";
 import type { Ticket, TicketPriority, TicketStatus, TicketType } from "./types";
 
@@ -17,7 +17,19 @@ export interface GitHubIssueDto {
   url: string;
 }
 
-export interface IssuesListResponse {
+export interface IssueDetailDto extends GitHubIssueDto {
+  state?: string;
+  author?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  closedAt?: string;
+  milestone?: string;
+  commentCount?: number;
+  comments?: TicketDetail["comments"];
+  linked?: TicketDetail["linked"];
+}
+
+interface IssuesListResponse {
   issues: GitHubIssueDto[];
   writesEnabled: boolean;
   authenticated: boolean;
@@ -96,6 +108,49 @@ export class GitHubTicketsDataSource implements TicketsDataSource {
     return (payload.assignees || [])
       .map((person) => person.login || "")
       .filter((login) => login.length > 0);
+  }
+
+  async getTicketDetail(ticket: Ticket): Promise<TicketDetail> {
+    if (!ticket.GitHubIssue) {
+      throw new Error("This ticket is not linked to a GitHub issue.");
+    }
+    const res = await this.request("/issues/" + ticket.GitHubIssue);
+    const { issue } = (await res.json()) as { issue: IssueDetailDto };
+    return {
+      number: issue.number,
+      body: issue.body || "",
+      labels: issue.labels || [],
+      state: issue.state || "open",
+      author: issue.author || "",
+      createdAt: issue.createdAt || "",
+      updatedAt: issue.updatedAt || "",
+      closedAt: issue.closedAt || "",
+      milestone: issue.milestone || "",
+      commentCount: issue.commentCount ?? (issue.comments || []).length,
+      comments: issue.comments || [],
+      linked: issue.linked || [],
+    };
+  }
+
+  /** Sends only the fields that changed, so other fields on GitHub are left alone. */
+  async patchTicket(ticket: Ticket, patch: TicketPatch): Promise<Ticket> {
+    if (!ticket.GitHubIssue) {
+      throw new Error("This ticket is not linked to a GitHub issue.");
+    }
+    const payload: Record<string, string> = {};
+    if (patch.Status !== undefined) payload.status = patch.Status;
+    if (patch.Priority !== undefined) payload.priority = patch.Priority;
+    if (patch.AssigneeName !== undefined) {
+      const name = patch.AssigneeName.trim();
+      payload.assignee = !name || name.toLowerCase() === "unassigned" ? "" : name;
+    }
+    if (patch.DueDate !== undefined) payload.dueDate = patch.DueDate;
+    const res = await this.request("/issues/" + ticket.GitHubIssue, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+    const parsed = (await res.json()) as { issue: GitHubIssueDto };
+    return issueToTicket(parsed.issue);
   }
 
   async createTicket(ticket: Ticket): Promise<Ticket> {

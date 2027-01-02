@@ -12,11 +12,17 @@ import {
 import { formatBoardContext } from "./boardContext";
 import { createPortalCodeBuddyClient } from "./client";
 import type { Ticket } from "../tickets/types";
+import type { TicketDetail } from "../tickets/dataSource";
 import "./CodeBuddyAssistPanel.css";
 
 export interface CodeBuddyAssistPanelProps {
   tickets?: Ticket[];
   selectedTicket: Ticket | null;
+  /** Ticket chosen with "Ask CodeBuddy about this ticket". Shows the Discussing chip. */
+  discussingTicket?: Ticket | null;
+  ticketDetail?: TicketDetail | null;
+  askSignal?: number;
+  onClearDiscussion?: () => void;
   getAuthHeaders: () => Promise<Record<string, string>>;
   authEnabled: boolean;
   onApplyBoardAction: (action: BoardActionProposal) => void | Promise<void>;
@@ -76,6 +82,10 @@ function formatReplyMeta(res: { model?: string; usage?: { inputTokens: number; o
 export default function CodeBuddyAssistPanel({
   tickets = [],
   selectedTicket,
+  discussingTicket = null,
+  ticketDetail = null,
+  askSignal = 0,
+  onClearDiscussion,
   getAuthHeaders,
   authEnabled,
   onApplyBoardAction,
@@ -88,6 +98,17 @@ export default function CodeBuddyAssistPanel({
   const [hasConversation, setHasConversation] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    if (!askSignal) return;
+    const timer = window.setTimeout(() => {
+      const input = document.querySelector<HTMLElement>(
+        "#aico-codebuddy-assist .e-assist-composer textarea, #aico-codebuddy-assist .e-assist-composer [contenteditable='true']",
+      );
+      input?.focus();
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [askSignal]);
 
   useEffect(() => {
     return () => {
@@ -126,19 +147,31 @@ export default function CodeBuddyAssistPanel({
     if (!selectedTicket) {
       return "No ticket selected. Answer about the overall Kanban board.\n\n" + boardSummary;
     }
-    return (
-      "Selected ticket " +
-      selectedTicket.Id +
-      ": " +
-      selectedTicket.Title +
-      " (" +
-      selectedTicket.Status +
-      ", " +
-      selectedTicket.Priority +
-      ").\n\n" +
-      boardSummary
-    );
-  }, [selectedTicket, tickets]);
+    const lines = [
+      (discussingTicket ? "Discussing ticket " : "Selected ticket ") +
+        selectedTicket.Id +
+        ": " +
+        selectedTicket.Title,
+      "Status: " + selectedTicket.Status + " | Priority: " + selectedTicket.Priority + " | Type: " + selectedTicket.Type +
+        " | Assignee: " + (selectedTicket.AssigneeName || "Unassigned") +
+        " | Due: " + (selectedTicket.DueDate || "none"),
+    ];
+    const labels = ticketDetail?.labels ?? selectedTicket.Labels ?? [];
+    if (labels.length) lines.push("Labels: " + labels.join(", "));
+    const description = (ticketDetail?.body ?? selectedTicket.Body ?? "").trim();
+    lines.push("Description:\n" + (description ? description.slice(0, 2500) : "(no description)"));
+    const comments = ticketDetail?.comments ?? [];
+    if (comments.length) {
+      lines.push(
+        "Recent comments (newest first):\n" +
+          comments
+            .slice(0, 5)
+            .map((c) => "- " + c.author + ": " + c.body.replace(/\s+/g, " ").trim().slice(0, 500))
+            .join("\n"),
+      );
+    }
+    return lines.join("\n") + "\n\n" + boardSummary;
+  }, [selectedTicket, tickets, discussingTicket, ticketDetail]);
 
   const onPromptRequest = useCallback(
     async (args: PromptRequestEventArgs) => {
@@ -331,12 +364,33 @@ export default function CodeBuddyAssistPanel({
             <h3>
               <span className="cb-assist-mark" aria-hidden="true">✦</span> CodeBuddy
             </h3>
-            <span
-              className={"cb-context-chip" + (selectedTicket ? " cb-context-chip-selected" : "")}
-              title={selectedTicket ? selectedTicket.Id + " · " + selectedTicket.Title : "Whole board"}
-            >
-              {selectedTicket ? selectedTicket.Id + " · " + selectedTicket.Title : "Whole board"}
-            </span>
+            {discussingTicket ? (
+              <span
+                className="cb-context-chip cb-context-chip-selected cb-discussing-chip"
+                title={discussingTicket.Id + " · " + discussingTicket.Title}
+                role="status"
+              >
+                Discussing {discussingTicket.GitHubIssue ? "#" + discussingTicket.GitHubIssue : discussingTicket.Id}
+                {onClearDiscussion ? (
+                  <button
+                    type="button"
+                    className="cb-discussing-clear"
+                    aria-label={"Stop discussing " + discussingTicket.Id}
+                    title="Stop discussing this ticket"
+                    onClick={onClearDiscussion}
+                  >
+                    ×
+                  </button>
+                ) : null}
+              </span>
+            ) : (
+              <span
+                className={"cb-context-chip" + (selectedTicket ? " cb-context-chip-selected" : "")}
+                title={selectedTicket ? selectedTicket.Id + " · " + selectedTicket.Title : "Whole board"}
+              >
+                {selectedTicket ? selectedTicket.Id + " · " + selectedTicket.Title : "Whole board"}
+              </span>
+            )}
           </div>
           <div className="cb-assist-actions">
             {hasConversation ? (
