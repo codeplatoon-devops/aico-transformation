@@ -113,7 +113,14 @@ export default function TicketCalendar({ tickets, assignees, onOpenTicket, onSch
     // We save through the portal and reload; stop the Scheduler from editing its own copy.
     args.cancel = true;
     const due = denverDateKey(new Date(data.StartTime));
-    void save(ticket, schedulePatch(ticket, due, rowAssignee(args.groupIndex)));
+    let group = args.groupIndex;
+    if (group === undefined || group === null) {
+      const target = args.target ?? (args.event ? document.elementFromPoint(args.event.clientX, args.event.clientY) : null);
+      const cell = target instanceof Element ? target.closest("[data-group-index]") : null;
+      const attr = cell?.getAttribute("data-group-index");
+      if (attr !== null && attr !== undefined) group = Number(attr);
+    }
+    void save(ticket, schedulePatch(ticket, due, rowAssignee(group)));
   };
 
   const onResizeStop = (args: ResizeEventArgs) => {
