@@ -117,7 +117,7 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
       if (!cancelled) setKnownAssignees(assigneeChoices(tickets, readGithubLogin(), collaborators.current));
     };
     apply();
-    const list = dataSource.listAssignees;
+    const list = dataSource.listAssignees?.bind(dataSource);
     if (list) {
       void list()
         .then((logins) => {
