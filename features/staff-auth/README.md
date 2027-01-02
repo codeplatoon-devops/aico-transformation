@@ -23,6 +23,12 @@ Gallery: https://ej2.syncfusion.com/react/essential-ui-kit/blocks/signin
 
 Demo-only pieces removed: public sign-up, social sign-in, and “remember me” (not used with Cognito in this flow).
 
+## Password visibility and recovery
+
+Every password field uses the Syncfusion TextBox `appendTemplate` with a keyboard-accessible show/hide button. New passwords must be entered twice.
+
+Forgot password uses Amplify Auth `resetPassword` and `confirmResetPassword`. The Cognito user pool recovers accounts through verified email only. New staff users must have `email_verified=true`, as set by `scripts/add-staff-user.sh`. Cognito cannot send a recovery email while a user still has the initial temporary password (`FORCE_CHANGE_PASSWORD`); an administrator can reset that invitation.
+
 ## Package
 
 `@aico/feature-staff-auth` — imported by `apps/portal/src/auth/StaffAuthGate.tsx`.
