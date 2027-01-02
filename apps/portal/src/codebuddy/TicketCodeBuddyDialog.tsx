@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AIAssistViewComponent } from "@syncfusion/ej2-react-interactive-chat";
 import type { PromptRequestEventArgs } from "@syncfusion/ej2-interactive-chat";
 import { DialogComponent } from "@syncfusion/ej2-react-popups";
-import { ButtonComponent } from "@syncfusion/ej2-react-buttons";
 import { CodeBuddyApiError, codeBuddyErrorMessage } from "@aico/codebuddy";
 import { createPortalCodeBuddyClient } from "./client";
 import Markdown from "../components/Markdown";
@@ -273,22 +272,23 @@ export default function TicketCodeBuddyDialog({
               {phase === "done" ? (
                 <>
                   <span role="status">Done. The approved change was saved to GitHub.</span>
-                  <ButtonComponent cssClass="e-primary" content="Done" onClick={onClose} />
+                  <button type="button" className="tcb-btn tcb-btn-primary" onClick={onClose}>Done</button>
                 </>
               ) : (
                 <>
-                  <ButtonComponent
-                    cssClass="e-primary"
-                    content={phase === "saving" ? "Saving…" : "Approve"}
+                  <button type="button"
+                    className="tcb-btn tcb-btn-primary"
                     disabled={phase === "saving" || (!fieldRows.length && !proposal.notes)}
                     onClick={() => void approve()}
-                  />
-                  <ButtonComponent cssClass="e-outline" content="Dismiss" disabled={phase === "saving"} onClick={() => setDismissed(true)} />
+                  >
+                    {phase === "saving" ? "Saving…" : "Approve"}
+                  </button>
+                  <button type="button" className="tcb-btn" disabled={phase === "saving"} onClick={() => setDismissed(true)}>Dismiss</button>
                 </>
               )}
             </div>
           ) : null}
-          {phase !== "done" ? <ButtonComponent cssClass="e-flat" content="Close" onClick={onClose} /> : null}
+          {phase !== "done" ? <button type="button" className="tcb-btn" onClick={onClose}>Close</button> : null}
         </div>
       </div>
     </DialogComponent>

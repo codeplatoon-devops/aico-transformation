@@ -156,3 +156,31 @@
   margin-top: 0;
   margin-right: auto;
 }
+
+.tcb-btn {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid var(--ux-border-dashed);
+  background: var(--ux-surface);
+  color: var(--ux-text);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.tcb-btn-primary {
+  border-color: var(--ux-solid);
+  background: var(--ux-solid);
+  color: #ffffff;
+}
+
+.tcb-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.tcb-btn:focus-visible {
+  outline: 2px solid var(--ux-focus);
+  outline-offset: 2px;
+}
