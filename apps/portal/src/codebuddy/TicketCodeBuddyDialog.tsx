@@ -178,6 +178,14 @@ export default function TicketCodeBuddyDialog({
 
   // Guards against a second Approve (double click or Enter) before the disabled state renders.
   const savingRef = useRef(false);
+  const dismissedFrom = useRef<Element | null>(null);
+  // Dismiss removes the focused button, which drops focus to <body>; put it back inside the dialog so Escape still closes it.
+  useEffect(() => {
+    if (!dismissed || !dismissedFrom.current) return;
+    dismissedFrom.current = null;
+    const close = document.querySelector<HTMLButtonElement>("#aico-ticket-codebuddy .tcb-footer button:not([disabled])");
+    close?.focus();
+  }, [dismissed]);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -306,7 +314,7 @@ export default function TicketCodeBuddyDialog({
                   >
                     {phase === "saving" ? "Saving…" : "Approve"}
                   </button>
-                  <button type="button" className="tcb-btn" disabled={phase === "saving"} onClick={() => setDismissed(true)}>Dismiss</button>
+                  <button type="button" className="tcb-btn" disabled={phase === "saving"} onClick={(event) => { dismissedFrom.current = event.currentTarget.closest(".tcb-footer"); setDismissed(true); }}>Dismiss</button>
                 </>
               )}
             </div>
