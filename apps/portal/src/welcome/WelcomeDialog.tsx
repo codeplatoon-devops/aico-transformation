@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { ButtonComponent } from "@syncfusion/ej2-react-buttons";
 import { DialogComponent } from "@syncfusion/ej2-react-popups";
 import { dismissWelcome, GITHUB_LOGIN_RE, readGithubLogin, saveGithubLogin } from "./staffProfile";
@@ -27,7 +28,7 @@ export default function WelcomeDialog({ open, onClose }: WelcomeDialogProps) {
     onClose();
   };
 
-  return (
+  return createPortal(
     <DialogComponent
       width="560px"
       isModal
@@ -91,6 +92,7 @@ export default function WelcomeDialog({ open, onClose }: WelcomeDialogProps) {
           <a href={CONTRIBUTING_URL}>How features are added</a>
         </div>
       </div>
-    </DialogComponent>
+    </DialogComponent>,
+    document.body,
   );
 }
