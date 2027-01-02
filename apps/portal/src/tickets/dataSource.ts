@@ -48,6 +48,7 @@ export interface TicketsDataSource {
   listAssignees?(): Promise<string[]>;
   getTicketDetail?(ticket: Ticket): Promise<TicketDetail>;
   patchTicket?(ticket: Ticket, patch: TicketPatch): Promise<Ticket>;
+  addComment?(ticket: Ticket, body: string): Promise<void>;
 }
 
 /** In-memory store used when no API URL is configured. */
@@ -77,6 +78,10 @@ export class InMemoryTicketsDataSource implements TicketsDataSource {
 
   async patchTicket(ticket: Ticket, patch: TicketPatch): Promise<Ticket> {
     return this.updateTicket({ ...ticket, ...patch });
+  }
+
+  async addComment(): Promise<void> {
+    return;
   }
 
   async getTicketDetail(ticket: Ticket): Promise<TicketDetail> {

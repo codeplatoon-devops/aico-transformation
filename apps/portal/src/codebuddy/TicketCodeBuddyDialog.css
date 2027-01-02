@@ -1,0 +1,132 @@
+.tcb-dialog.e-dialog {
+  border-radius: 16px;
+  background: var(--ux-surface);
+  color: var(--ux-text);
+  border: 1px solid var(--ux-border);
+}
+
+.tcb-dialog .e-dlg-header {
+  color: var(--ux-text);
+  font-weight: 600;
+}
+
+.tcb-dialog .e-dlg-content {
+  background: var(--ux-surface);
+  color: var(--ux-text);
+  padding: 0;
+  height: 100%;
+}
+
+.tcb-body {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  gap: 8px;
+  padding: 12px 16px 12px;
+  box-sizing: border-box;
+}
+
+.tcb-scope {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  min-width: 0;
+}
+
+.tcb-chip {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--ux-tint);
+  color: var(--ux-tint-text);
+}
+
+.tcb-title {
+  font-size: 13px;
+  color: var(--ux-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tcb-assist {
+  flex: 1 1 auto;
+  min-height: 220px;
+  border: 1px solid var(--ux-border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.tcb-proposal {
+  flex: none;
+  max-height: 40%;
+  overflow-y: auto;
+  border: 1px solid var(--ux-border-strong);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--ux-surface-muted);
+}
+
+.tcb-proposal h4 {
+  margin: 0 0 8px;
+  font-size: 14px;
+  color: var(--ux-text);
+}
+
+.tcb-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin: 0 0 8px;
+}
+
+.tcb-fields div {
+  display: flex;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.tcb-fields dt {
+  color: var(--ux-text-muted);
+}
+
+.tcb-fields dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+.tcb-notes-label {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--ux-text-muted);
+}
+
+.tcb-notes {
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ux-surface);
+  border: 1px solid var(--ux-border);
+}
+
+.tcb-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.tcb-error {
+  margin: 6px 0 0;
+  color: var(--ux-danger);
+  font-size: 13px;
+}
+
+.tcb-footer {
+  display: flex;
+  justify-content: flex-end;
+}

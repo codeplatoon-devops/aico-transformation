@@ -17,6 +17,7 @@ import CodeBuddyAssistPanel from "../codebuddy/CodeBuddyAssistPanel";
 import { applyBoardAction } from "../codebuddy/boardActions";
 import TicketNoteEditor from "../codebuddy/TicketNoteEditor";
 import TicketDetail, { type TicketDetailPatch } from "./TicketDetail";
+import TicketCodeBuddyDialog, { type TicketProposal } from "../codebuddy/TicketCodeBuddyDialog";
 import type { TicketDetail as TicketDetailData } from "../tickets/dataSource";
 import { useStaffAuth } from "../auth/StaffAuthContext";
 import type { TicketsDataSource } from "../tickets/dataSource";
@@ -93,8 +94,8 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
   const [detailSaveError, setDetailSaveError] = useState("");
   const [detailVersion, setDetailVersion] = useState(0);
   const [discussing, setDiscussing] = useState<Ticket | null>(null);
-  const [askSignal, setAskSignal] = useState(0);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const [ticketChat, setTicketChat] = useState<Ticket | null>(null);
 
   const toggleAssist = () => {
     setAssistOpen((open) => {
@@ -495,14 +496,45 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
   };
 
   const askCodeBuddy = (ticket: Ticket) => {
-    setDiscussing(ticket);
-    setAssistOpen(true);
+    // Open a dedicated temporary chat for this ticket; the main side panel is untouched.
+    setTicketChat(ticket);
+  };
+
+  const approveProposal = async (proposal: TicketProposal): Promise<boolean> => {
+    const ticket = ticketChat;
+    if (!ticket) return false;
     try {
-      window.localStorage.setItem("aico.codebuddy.open", "true");
-    } catch {
-      /* storage unavailable */
+      const patch: TicketDetailPatch = {};
+      if (proposal.status && proposal.status !== ticket.Status) patch.Status = proposal.status;
+      if (proposal.priority && proposal.priority !== ticket.Priority) patch.Priority = proposal.priority;
+      if (proposal.assignee && proposal.assignee !== ticket.AssigneeName) patch.AssigneeName = proposal.assignee;
+      if (proposal.dueDate && proposal.dueDate !== ticket.DueDate) patch.DueDate = proposal.dueDate;
+      if (Object.keys(patch).length) {
+        if (dataSource.patchTicket) {
+          await dataSource.patchTicket(ticket, patch);
+        } else {
+          await dataSource.updateTicket({ ...ticket, ...patch }, { includeAssignment: true });
+        }
+      }
+      if (proposal.notes) {
+        if (!dataSource.addComment) throw new Error("Adding comments is not available.");
+        await dataSource.addComment(ticket, "**CodeBuddy proposal (approved by staff):**\n\n" + proposal.notes);
+      }
+      setNotice("Saved the approved CodeBuddy change to " + ticket.Id + ".");
+      await reloadTickets();
+      setDetailVersion((v) => v + 1);
+      return true;
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not save the approved change.");
+      await reloadTickets();
+      setDetailVersion((v) => v + 1);
+      return false;
     }
-    setAskSignal((n) => n + 1);
+  };
+
+  const closeTicketChat = () => {
+    setTicketChat(null);
+    setDetailVersion((v) => v + 1);
   };
 
   const patchSelected = async (patch: TicketDetailPatch): Promise<boolean> => {
@@ -551,6 +583,7 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
 
   useEffect(() => {
     if (!editorOpen && !selected) return;
+    if (ticketChat) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
       // Let the Inline AI Assist popup handle its own Escape first.
@@ -561,7 +594,7 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [editorOpen, selected]);
+  }, [editorOpen, selected, ticketChat]);
 
   return (
     <div className={"tk-layout" + (assistOpen ? "" : " tk-assist-collapsed")}>
@@ -711,7 +744,7 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
         </KanbanComponent>
         </div>
 
-        {selected && !editorOpen ? (
+        {selected && !editorOpen && !ticketChat ? (
           <TicketDetail
             ticket={selected}
             tickets={tickets}
@@ -816,13 +849,23 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
         ) : null}
       </div>
 
+      {ticketChat ? (
+        <TicketCodeBuddyDialog
+          ticket={tickets.find((t) => t.Id === ticketChat.Id) ?? ticketChat}
+          detail={detail && detail.number === ticketChat.GitHubIssue ? detail : null}
+          getAuthHeaders={getAuthHeaders}
+          authEnabled={authEnabled}
+          onApprove={approveProposal}
+          onClose={closeTicketChat}
+        />
+      ) : null}
+
       <div id="aico-codebuddy-panel" className="tk-assist-slot" hidden={!assistOpen}>
         <CodeBuddyAssistPanel
           tickets={tickets}
           selectedTicket={discussing ?? selected}
           discussingTicket={discussing}
           ticketDetail={discussing && detail && detail.number === discussing.GitHubIssue ? detail : null}
-          askSignal={askSignal}
           onClearDiscussion={() => setDiscussing(null)}
           getAuthHeaders={getAuthHeaders}
           authEnabled={authEnabled}

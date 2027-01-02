@@ -110,6 +110,16 @@ export class GitHubTicketsDataSource implements TicketsDataSource {
       .filter((login) => login.length > 0);
   }
 
+  async addComment(ticket: Ticket, body: string): Promise<void> {
+    if (!ticket.GitHubIssue) {
+      throw new Error("This ticket is not linked to a GitHub issue.");
+    }
+    await this.request("/issues/" + ticket.GitHubIssue + "/comments", {
+      method: "POST",
+      body: JSON.stringify({ body }),
+    });
+  }
+
   async getTicketDetail(ticket: Ticket): Promise<TicketDetail> {
     if (!ticket.GitHubIssue) {
       throw new Error("This ticket is not linked to a GitHub issue.");
