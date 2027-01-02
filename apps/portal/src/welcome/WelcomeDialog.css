@@ -48,3 +48,7 @@
 .aico-welcome-actions a {
   font-size: 14px;
 }
+
+body.e-dark-mode .e-dlg-container.aico-welcome > .e-dlg-overlay {
+  background-color: rgba(0, 0, 0, 0.65);
+}
