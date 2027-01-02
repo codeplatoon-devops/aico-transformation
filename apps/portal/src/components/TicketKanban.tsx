@@ -25,6 +25,7 @@ import { PRIORITIES, STATUSES, WIP_LIMITS, type Ticket, type TicketStatus, type 
 import { formatDue, isOverdue } from "../tickets/dueDate";
 import { assigneeChoices, readGithubLogin } from "../welcome/staffProfile";
 import TicketCalendar from "../calendar/TicketCalendar";
+import CohortSchedule from "../calendar/CohortSchedule";
 import type { SchedulePatch } from "../calendar/calendarModel";
 import "./TicketKanban.css";
 
@@ -98,14 +99,15 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
   const [discussing, setDiscussing] = useState<Ticket | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const [ticketChat, setTicketChat] = useState<Ticket | null>(null);
-  const [view, setView] = useState<"board" | "calendar">(() => {
+  const [view, setView] = useState<"board" | "calendar" | "cohort">(() => {
     try {
-      return window.localStorage.getItem("aico.tickets.view") === "calendar" ? "calendar" : "board";
+      const saved = window.localStorage.getItem("aico.tickets.view");
+      return saved === "calendar" || saved === "cohort" ? saved : "board";
     } catch {
       return "board";
     }
   });
-  const chooseView = (next: "board" | "calendar") => {
+  const chooseView = (next: "board" | "calendar" | "cohort") => {
     setView(next);
     try {
       window.localStorage.setItem("aico.tickets.view", next);
@@ -658,6 +660,7 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
             <div className="tc-view-switch" role="group" aria-label="Ticket view">
               <button type="button" aria-pressed={view === "board"} onClick={() => chooseView("board")}>Board</button>
               <button type="button" aria-pressed={view === "calendar"} onClick={() => chooseView("calendar")}>Calendar</button>
+              <button type="button" aria-pressed={view === "cohort"} onClick={() => chooseView("cohort")}>Cohort schedule</button>
             </div>
             <ButtonComponent
               cssClass="e-primary tk-btn-lg"
@@ -728,7 +731,9 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
           </div>
         ) : null}
 
-        {view === "calendar" ? (
+        {view === "cohort" ? (
+          <CohortSchedule getAuthHeaders={getAuthHeaders} />
+        ) : view === "calendar" ? (
           <TicketCalendar
             tickets={visible}
             assignees={knownAssignees}
