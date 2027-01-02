@@ -1,0 +1,174 @@
+.app-header-start {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.as-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--ux-border);
+  border-radius: 8px;
+  background: var(--ux-surface);
+  color: var(--ux-text);
+  cursor: pointer;
+}
+.as-toggle:hover {
+  background: var(--ux-hover);
+}
+.as-toggle:focus-visible,
+.as-nav a:focus-visible {
+  outline: 2px solid var(--ux-focus);
+  outline-offset: 2px;
+}
+
+.as-layout {
+  --as-header-height: 64px;
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+}
+
+#aico-sidebar.e-sidebar {
+  top: var(--as-header-height);
+  height: calc(100vh - var(--as-header-height));
+  height: calc(100dvh - var(--as-header-height));
+  box-sizing: border-box;
+  overflow-x: hidden;
+  background: var(--ux-surface);
+  color: var(--ux-text);
+  border-right: 1px solid var(--ux-border);
+}
+#aico-sidebar.e-sidebar {
+  transition-duration: 0.15s;
+}
+
+.as-layout > .as-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  /* A transformed ancestor would contain position:fixed dialogs. */
+  transform: none !important;
+  transition: margin-left 0.15s ease;
+}
+
+.as-nav {
+  padding: 16px 8px;
+}
+.as-heading {
+  margin: 0 12px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ux-text-muted);
+  white-space: nowrap;
+}
+.as-nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.as-nav a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border-radius: 8px;
+  color: var(--ux-text);
+  text-decoration: none;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.as-nav a:hover {
+  background: var(--ux-hover);
+}
+.as-nav a[aria-current="page"] {
+  background: var(--ux-tint);
+  color: var(--ux-tint-text);
+  font-weight: 600;
+}
+.as-nav svg {
+  flex: none;
+}
+.as-label small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ux-text-muted);
+}
+#aico-sidebar.e-dock.e-close .as-heading {
+  display: none;
+}
+#aico-sidebar.e-dock.e-close .as-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#aico-sidebar.e-dock.e-close .as-nav a {
+  justify-content: center;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+#aico-sidebar.e-over {
+  box-shadow: var(--ux-shadow-drawer);
+}
+.as-backdrop {
+  position: fixed;
+  inset: var(--as-header-height) 0 0 0;
+  z-index: 24;
+  background: rgb(0 0 0 / 0.4);
+}
+#board:focus {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #aico-sidebar.e-sidebar,
+  .as-layout > .as-content {
+    transition: none;
+  }
+}
+
+/* Keep content aligned with the current sidebar state, including after resizing. */
+.app-shell .as-layout > .as-content.as-content-open {
+  margin-left: 216px !important;
+}
+.app-shell .as-layout > .as-content.as-content-docked {
+  margin-left: 64px !important;
+}
+.app-shell .as-layout > .as-content.as-content-narrow {
+  margin-left: 0 !important;
+}
+#aico-sidebar .as-nav a > svg {
+  display: block;
+  flex: 0 0 20px;
+  width: 20px;
+  height: 20px;
+}
+
+/* Links keep their aria-label when only icons are shown. */
+.app-shell #aico-sidebar.e-dock.e-close .as-label {
+  display: none;
+  clip-path: none;
+}
+.app-shell #aico-sidebar.e-sidebar.e-dock.e-close {
+  transform: none !important;
+}
