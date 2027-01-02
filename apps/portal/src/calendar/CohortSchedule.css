@@ -46,3 +46,147 @@
 .cs-event-text {
   white-space: nowrap;
 }
+
+.cs-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cs-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.cs-note:empty {
+  display: none;
+}
+.cs-event {
+  cursor: pointer;
+}
+.e-timeline-month .cs-event[draggable="true"] {
+  cursor: grab;
+}
+.cs-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--ux-text);
+  font-size: 14px;
+}
+.cs-pick select,
+.ce-field select,
+.ce-field textarea {
+  font: inherit;
+  color: var(--ux-text);
+  background: var(--ux-surface);
+  border: 1px solid var(--ux-border-strong);
+  border-radius: 6px;
+  padding: 7px 9px;
+  box-sizing: border-box;
+}
+.ce-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgb(0 0 0 / 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.ce-dialog {
+  width: min(520px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 22px;
+  border: 1px solid var(--ux-border);
+  border-radius: 12px;
+  background: var(--ux-surface);
+  color: var(--ux-text);
+  box-shadow: var(--ux-shadow-dialog);
+}
+.ce-dialog h2 {
+  margin: 0;
+  font-size: 19px;
+}
+.ce-date {
+  margin: 6px 0 18px;
+  color: var(--ux-text-muted);
+}
+.ce-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ce-field select,
+.ce-field textarea {
+  width: 100%;
+  font-weight: 400;
+}
+.ce-field textarea {
+  resize: vertical;
+}
+.ce-hint {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--ux-text-muted);
+}
+.ce-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+.cs-btn.ce-primary {
+  background: var(--ux-solid);
+  border-color: var(--ux-solid);
+  color: #fff;
+}
+.ce-error {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--ux-danger);
+  border-radius: 8px;
+  color: var(--ux-text);
+  font-size: 14px;
+}
+.ce-current {
+  margin-bottom: 12px;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ce-current p {
+  margin: 4px 0;
+}
+.ce-changes {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  table-layout: fixed;
+}
+.ce-changes th,
+.ce-changes td {
+  text-align: left;
+  vertical-align: top;
+  padding: 9px 6px;
+  border-bottom: 1px solid var(--ux-border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ce-changes thead th {
+  color: var(--ux-text-muted);
+  font-weight: 600;
+}
+.ce-dialog :focus-visible,
+.cs-layout button:focus-visible,
+.cs-pick select:focus-visible {
+  outline: 2px solid var(--ux-focus);
+  outline-offset: 2px;
+}

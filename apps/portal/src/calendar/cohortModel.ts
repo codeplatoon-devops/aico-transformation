@@ -11,6 +11,8 @@ export interface Session {
   start: string | null;
   end: string | null;
   allDay: boolean;
+  notes?: string;
+  instructorValue?: string;
 }
 
 export interface CohortEvent {
