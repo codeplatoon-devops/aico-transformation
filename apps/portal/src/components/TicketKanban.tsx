@@ -24,6 +24,8 @@ import type { TicketsDataSource } from "../tickets/dataSource";
 import { PRIORITIES, STATUSES, WIP_LIMITS, type Ticket, type TicketStatus, type TicketType } from "../tickets/types";
 import { formatDue, isOverdue } from "../tickets/dueDate";
 import { assigneeChoices, readGithubLogin } from "../welcome/staffProfile";
+import TicketCalendar from "../calendar/TicketCalendar";
+import type { SchedulePatch } from "../calendar/calendarModel";
 import "./TicketKanban.css";
 
 const PRIORITY_COLOR: Record<Ticket["Priority"], string> = {
@@ -96,6 +98,21 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
   const [discussing, setDiscussing] = useState<Ticket | null>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const [ticketChat, setTicketChat] = useState<Ticket | null>(null);
+  const [view, setView] = useState<"board" | "calendar">(() => {
+    try {
+      return window.localStorage.getItem("aico.tickets.view") === "calendar" ? "calendar" : "board";
+    } catch {
+      return "board";
+    }
+  });
+  const chooseView = (next: "board" | "calendar") => {
+    setView(next);
+    try {
+      window.localStorage.setItem("aico.tickets.view", next);
+    } catch {
+      /* storage unavailable */
+    }
+  };
 
   const toggleAssist = () => {
     setAssistOpen((open) => {
@@ -537,6 +554,36 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
     setDetailVersion((v) => v + 1);
   };
 
+  const scheduleTicket = async (ticket: Ticket, patch: SchedulePatch): Promise<boolean> => {
+    try {
+      let saved: Ticket;
+      if (dataSource.patchTicket) {
+        saved = await dataSource.patchTicket(ticket, patch);
+      } else {
+        saved = await dataSource.updateTicket({ ...ticket, ...patch }, { includeAssignment: true });
+      }
+      const merged: Ticket = {
+        ...ticket,
+        ...saved,
+        DueDate: patch.DueDate !== undefined ? saved.DueDate || patch.DueDate : saved.DueDate || ticket.DueDate,
+      };
+      if (patch.AssigneeName !== undefined) {
+        const login = patch.AssigneeName === "Unassigned" ? "" : patch.AssigneeName;
+        merged.Assignee = login ? loginInitials(login) : "UA";
+        merged.AssigneeName = login || "Unassigned";
+      }
+      setTickets((prev) => prev.map((t) => (t.Id === ticket.Id ? merged : t)));
+      setSelected((cur) => (cur && cur.Id === ticket.Id ? merged : cur));
+      await reloadTickets();
+      setDetailVersion((v) => v + 1);
+      return true;
+    } catch (err) {
+      setNotice(err instanceof Error ? err.message : "Could not save the ticket.");
+      await reloadTickets();
+      return false;
+    }
+  };
+
   const patchSelected = async (patch: TicketDetailPatch): Promise<boolean> => {
     if (!selected || detailSaving) return false;
     const before = selected;
@@ -608,6 +655,10 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
             </p>
           </div>
           <div className="tk-head-actions">
+            <div className="tc-view-switch" role="group" aria-label="Ticket view">
+              <button type="button" aria-pressed={view === "board"} onClick={() => chooseView("board")}>Board</button>
+              <button type="button" aria-pressed={view === "calendar"} onClick={() => chooseView("calendar")}>Calendar</button>
+            </div>
             <ButtonComponent
               cssClass="e-primary tk-btn-lg"
               iconCss="e-icons e-plus"
@@ -677,6 +728,18 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
           </div>
         ) : null}
 
+        {view === "calendar" ? (
+          <TicketCalendar
+            tickets={visible}
+            assignees={knownAssignees}
+            onOpenTicket={(ticket) => {
+              returnFocus.current = document.activeElement as HTMLElement | null;
+              setDetailSaveError("");
+              setSelected(ticket);
+            }}
+            onSchedule={scheduleTicket}
+          />
+        ) : (
         <div
           className="tk-kanban"
           role="region"
@@ -743,6 +806,7 @@ export default function TicketKanban({ dataSource }: TicketKanbanProps) {
           </ColumnsDirective>
         </KanbanComponent>
         </div>
+        )}
 
         {selected && !editorOpen && !ticketChat ? (
           <TicketDetail
